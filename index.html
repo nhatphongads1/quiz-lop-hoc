@@ -258,7 +258,7 @@ const CONFIG = {
   SUPABASE_URL: "https://qxoovkdkjbdkzolzpzio.supabase.co",
   SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF4b292a2RramJka3pvbHpwemlvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE5MDUwMTgsImV4cCI6MjEwNzQ4MTAxOH0.IulJ8n9v4L4STSN0h6A77jQY7xpvHH1AnXTVGTQ69Ac",
 };
-const BUILD_ID="thap-vinh-danh-20261113b";
+const BUILD_ID="bank-owner-grade-20261202";
 const SHEET_LOG_URL="https://script.google.com/macros/s/AKfycbzQEzXXgUk23oYVJxF28Bj6fYzrngn662NKhRWrjuxTvqooTtTZy7EZf6EPx5R54cZY/exec";
 /* Tự kiểm tra phiên bản: máy nào còn giữ bản cũ trong bộ nhớ đệm (máy dùng chung ở trường hay dính)
    sẽ tự tải lại đúng 1 lần để nhận bản mới nhất */
@@ -404,6 +404,29 @@ function fxTick(){
 let sb=null, mode=null, room=null, players=[], answers=[];
 let myPlayer=null, myAnswer=null, timerInt=null, channel=null, channel2=null, channel3=null, lastTick=99, locking=false;
 let bank=[], aiResult=null, editingQ=null, bankReadOnly=false;
+let bankGradeFilter=0; // 0=Tất cả, 1-6=theo khối, 99=chưa phân khối
+/* ---- Chủ sở hữu + khối của bộ đề (migration v8) ----
+   setGrade: lấy cột grade nếu có, không có thì tách từ tên đề (luật cũ).
+   canEditSet: chỉ chủ đề + Admin (plan owner) mới sửa/xóa được.
+   Bộ đề cũ chưa ghi chủ (owner trống): chỉ Admin sửa/xóa.
+   Sao chép thì ai cũng được — bản sao thuộc về người sao chép. */
+function setGrade(s){ const g=parseInt(s&&s.grade,10); if(g>=1&&g<=12) return g; return spSetGrade(s?s.set_name:""); }
+function setOwner(s){ return (s&&s.owner)?String(s.owner):""; }
+function isAdminUser(){ const s=sess(); return !!(s&&s.plan==="owner"); }
+function myUser(){ const s=sess(); return s?s.u:""; }
+function canEditSet(s){ if(!s||isDefaultSet(s)) return false; if(isAdminUser()) return true; const o=setOwner(s); return !!o&&o===myUser(); }
+function canCopySet(s){ return !!s&&!String(s.id||"").startsWith("fb"); }
+/* Tạo bộ đề mới: thử ghi kèm owner+grade (cần migration v8);
+   chưa chạy migration thì ghi bản cũ (không có 2 cột đó) để app vẫn chạy. */
+async function insertSet(nm,grade,qs){
+  const me=myUser();
+  try{
+    const r=await sb.from("question_bank").insert({set_name:nm,questions:qs||[],owner:me||null,grade:grade||null}).select().single();
+    if(!r.error&&r.data) return r.data;
+  }catch(e){}
+  const r2=await sb.from("question_bank").insert({set_name:nm,questions:qs||[]}).select().single();
+  return (r2&&r2.data)||null;
+}
 let roomTheme="classic"; // giao diện phòng sắp tạo: classic | adventure
 let roomMode="live"; // chế độ chơi: live (thầy điều khiển) | auto (HS tự làm) | exam (kiểm tra)
 function pickMode(m){
@@ -1089,7 +1112,8 @@ async function loadBank(){
 function tRoomTab(){
   loadBank().then(()=>{
     roomTheme="classic"; roomMode="live";
-    const sets=bank.map(s=>`<option value="${s.id}">${esc(s.set_name)} (${s.questions.length} câu)</option>`).join("");
+    const sets=[6,5,4,3,2,1,0].map(g=>{ const ss=bank.filter(s=>setGrade(s)===g); if(!ss.length) return "";
+      return `<optgroup label="${g?"Khối "+g:"Chưa phân khối"}">${ss.map(s=>`<option value="${s.id}">${esc(s.set_name)} (${s.questions.length} câu)</option>`).join("")}</optgroup>`; }).join("")||bank.map(s=>`<option value="${s.id}">${esc(s.set_name)} (${s.questions.length} câu)</option>`).join("");
     const advBtn=canAdventure()
       ? `<button class="themebtn" data-theme="adventure" onclick="pickTheme('adventure')">🗺️ Phiêu lưu</button>`
       : `<button class="themebtn locked" data-theme="adventure" onclick="pickTheme('adventure')">🔒 Phiêu lưu</button>`;
@@ -1125,27 +1149,50 @@ function tRoomTab(){
 function isDefaultSet(s){ return !!(s&&s.set_name&&String(s.set_name).startsWith("📌")); } // bộ đề mặc định: không sửa/xóa
 function tBankTab(){
   loadBank().then(()=>{
-    const items=bank.map(s=>{ const def=isDefaultSet(s);
-      return `<div class="bankitem"><div><b>${esc(s.set_name)}</b>${def?` <span class="tag">📌 Mặc định</span>`:""}<br><span class="note">${s.questions.length} câu hỏi</span></div>
-      <div><button class="btn small" onclick="tSetDetail('${s.id}')">${def?"👁️ Xem":"✏️ Sửa"}</button>
-      ${bankReadOnly||def?"":`<button class="btn small red" onclick="tDelSet('${s.id}')">🗑️</button>`}</div></div>`; }).join("");
+    const counts={0:bank.length,99:bank.filter(s=>setGrade(s)===0).length};
+    [1,2,3,4,5,6].forEach(g=>counts[g]=bank.filter(s=>setGrade(s)===g).length);
+    const tab=(v,l)=>`<button class="modebtn${bankGradeFilter===v?" on":""}" onclick="bankGradeFilter=${v};tBankTab()">${l} (${counts[v]||0})</button>`;
+    let list=bank;
+    if(bankGradeFilter===99) list=bank.filter(s=>setGrade(s)===0);
+    else if(bankGradeFilter>0) list=bank.filter(s=>setGrade(s)===bankGradeFilter);
+    const items=list.map(s=>{ const def=isDefaultSet(s); const ed=canEditSet(s); const g=setGrade(s); const ow=setOwner(s);
+      return `<div class="bankitem"><div><b>${esc(s.set_name)}</b>${def?` <span class="tag">📌 Mặc định</span>`:""}${g?` <span class="tag">Khối ${g}</span>`:""}<br><span class="note">${s.questions.length} câu hỏi${ow?` • 👤 ${esc(ow)}`:""}</span></div>
+      <div><button class="btn small" onclick="tSetDetail('${s.id}')">${ed?"✏️ Sửa":"👁️ Xem"}</button>
+      ${bankReadOnly||!canCopySet(s)?"":`<button class="btn small" onclick="tCopySet('${s.id}')">📋 Sao chép</button>`}
+      ${bankReadOnly||!ed?"":`<button class="btn small red" onclick="tDelSet('${s.id}')">🗑️</button>`}</div></div>`; }).join("");
     document.getElementById("tBody").innerHTML=`
       ${bankReadOnly?`<div class="cfgwarn">⚠️ Chưa kết nối được bảng ngân hàng (thầy chạy file <b>supabase-v2-migration.sql</b> trong SQL Editor rồi tải lại trang để bật chế độ đầy đủ).</div>`:""}
-      <div style="text-align:left;max-width:640px;margin:0 auto">${items||'<p class="note">Chưa có bộ đề nào.</p>'}</div>
-      ${bankReadOnly?"":`<button class="btn green" onclick="tNewSet()">➕ Tạo bộ đề mới</button>`}
-      <p class="note">Bộ đề lưu trên Supabase — dùng máy nào cũng thấy.</p>`;
+      <div class="themepick" style="margin-bottom:10px">${tab(0,"📚 Tất cả")}${tab(1,"Khối 1")}${tab(2,"Khối 2")}${tab(3,"Khối 3")}${tab(4,"Khối 4")}${tab(5,"Khối 5")}${tab(6,"Khối 6")}${tab(99,"Chưa phân khối")}</div>
+      <div style="text-align:left;max-width:640px;margin:0 auto">${items||'<p class="note">Chưa có bộ đề nào cho khối này.</p>'}</div>
+      ${bankReadOnly?"":`<div style="max-width:640px;margin:12px auto 0;text-align:left">
+        <input type="text" id="newSetName" placeholder="Tên bộ đề mới..." maxlength="120">
+        <select id="newSetGrade" style="max-width:180px"><option value="">Chưa phân khối</option>${[1,2,3,4,5,6].map(g=>`<option value="${g}">Khối ${g}</option>`).join("")}</select>
+        <button class="btn green" onclick="tNewSet()">➕ Tạo bộ đề mới</button></div>`}
+      <p class="note">Bộ đề lưu trên Supabase — dùng máy nào cũng thấy.<br>🔒 Bộ đề của thầy chỉ thầy sửa/xóa được; bộ đề của giáo viên khác thầy chỉ xem và 📋 sao chép về tài khoản mình.</p>`;
   });
+}
+async function tCopySet(id){
+  const s=bank.find(x=>x.id===id); if(!s) return;
+  if(bankReadOnly){ alert("Chưa kết nối được bảng ngân hàng."); return; }
+  const nm="Sao chép — "+s.set_name;
+  const data=await insertSet(nm,setGrade(s),JSON.parse(JSON.stringify(s.questions||[])));
+  if(data){ bank.push(data); SFX.correct(); tSetDetail(data.id); }
+  else alert("Không sao chép được. Kiểm tra mạng nhé thầy!");
 }
 async function tNewSet(){
   if(bankReadOnly){ alert("Thầy chạy file supabase-v2-migration.sql trong SQL Editor trước nhé!"); return; }
-  const nm=prompt("Tên bộ đề mới:"); if(!nm) return;
-  const {data}=await sb.from("question_bank").insert({set_name:nm,questions:[]}).select().single();
+  const nmEl=document.getElementById("newSetName");
+  const nm=((nmEl?nmEl.value:prompt("Tên bộ đề mới:"))||"").trim(); if(!nm) return;
+  const gEl=document.getElementById("newSetGrade");
+  const gr=gEl?parseInt(gEl.value,10)||0:spSetGrade(nm);
+  const data=await insertSet(nm,gr,[]);
   if(data){ bank.push(data); tSetDetail(data.id); }
   else alert("Không lưu được. Kiểm tra mạng nhé thầy!");
 }
 async function tDelSet(id){
   const s=bank.find(x=>x.id===id);
   if(isDefaultSet(s)){ alert("📌 Bộ đề mặc định không thể xóa."); return; }
+  if(!canEditSet(s)){ alert("🔒 Bộ đề này của "+(setOwner(s)||"giáo viên khác")+" — thầy chỉ xem và sao chép, không xóa được."); return; }
   if(!confirm(`Xóa bộ đề "${s?s.set_name:""}"?`)) return;
   if(!String(id).startsWith("fb")) await sb.from("question_bank").delete().eq("id",id);
   bank=bank.filter(x=>x.id!==id); tBankTab();
@@ -1153,26 +1200,33 @@ async function tDelSet(id){
 function tSetDetail(id){
   const s=bank.find(x=>x.id===id); if(!s) return;
   const def=isDefaultSet(s);
+  const ed=canEditSet(s);
+  const ow=setOwner(s);
   const rows=s.questions.map((q,i)=>`<div class="qrow">${typeTag(q)}<b>Câu ${i+1}:</b> ${esc(q.q)}
-    ${bankReadOnly||def?"":`<div style="margin-top:8px"><button class="btn small" onclick="tQForm('${id}',${i})">✏️ Sửa</button>
+    ${bankReadOnly||!ed?"":`<div style="margin-top:8px"><button class="btn small" onclick="tQForm('${id}',${i})">✏️ Sửa</button>
     <button class="btn small red" onclick="tQDel('${id}',${i})">🗑️ Xóa</button></div>`}</div>`).join("");
   document.getElementById("tBody").innerHTML=`
-    <h3>📚 ${esc(s.set_name)} (${s.questions.length} câu)${def?` <span class="tag">📌 Mặc định</span>`:""}</h3>
+    <h3>📚 ${esc(s.set_name)} (${s.questions.length} câu)${def?` <span class="tag">📌 Mặc định</span>`:""}${setGrade(s)?` <span class="tag">Khối ${setGrade(s)}</span>`:""}</h3>
     ${def?`<p class="note">📌 Bộ đề mặc định của hệ thống — không thể sửa, xóa hay thêm câu hỏi.</p>`:""}
+    ${!def&&!ed?`<p class="note">🔒 Bộ đề của ${ow?esc(ow):"giáo viên khác"} — thầy chỉ xem, không sửa/xóa được. Muốn dùng thì bấm 📋 Sao chép để lấy về tài khoản mình.</p>`:""}
+    ${ow?`<p class="note">👤 Chủ bộ đề: <b>${esc(ow)}</b></p>`:""}
     <div style="text-align:left;max-width:640px;margin:0 auto">${rows||'<p class="note">Chưa có câu hỏi nào.</p>'}</div>
-    ${bankReadOnly||def?"":`<button class="btn green" onclick="tQForm('${id}',-1)">➕ Thêm câu hỏi</button>
+    ${bankReadOnly||!ed?"":`<button class="btn green" onclick="tQForm('${id}',-1)">➕ Thêm câu hỏi</button>
       <button class="btn purple" onclick="tBulkForm('${id}')">📥 Nhập hàng loạt</button>`}
+    ${bankReadOnly||!canCopySet(s)?"":`<button class="btn" onclick="tCopySet('${id}')">📋 Sao chép bộ đề này</button>`}
     <button class="btn" onclick="tBankTab()">← Về danh sách</button>`;
 }
 function tQDel(sid,i){
   const s=bank.find(x=>x.id===sid);
   if(isDefaultSet(s)){ alert("📌 Bộ đề mặc định không thể xóa câu hỏi."); return; }
+  if(!canEditSet(s)){ alert("🔒 Bộ đề này của "+(setOwner(s)||"giáo viên khác")+" — thầy chỉ xem và sao chép, không xóa được."); return; }
   if(!confirm("Xóa câu hỏi này?")) return;
   s.questions.splice(i,1); tQSave(sid);
 }
 async function tQSave(sid){
   const s=bank.find(x=>x.id===sid);
   if(isDefaultSet(s)){ alert("📌 Bộ đề mặc định không thể sửa."); tSetDetail(sid); return; }
+  if(!canEditSet(s)){ alert("🔒 Bộ đề này của "+(setOwner(s)||"giáo viên khác")+" — thầy chỉ xem và sao chép, không sửa được."); tSetDetail(sid); return; }
   if(!String(sid).startsWith("fb")) await sb.from("question_bank").update({questions:s.questions}).eq("id",sid);
   tSetDetail(sid);
 }
@@ -1190,6 +1244,7 @@ function tQOptInputs(t,q){
 }
 function tQForm(sid,i){
   const s=bank.find(x=>x.id===sid);
+  if(!canEditSet(s)){ alert("🔒 Bộ đề này của "+(setOwner(s)||"giáo viên khác")+" — thầy chỉ xem và sao chép, không thêm/sửa câu hỏi được."); return; }
   const q=i>=0?s.questions[i]:{type:"choice",q:"",options:["","","",""],correct:0,explain:"",image_url:""};
   editingQ={sid,i};
   const typeOpts=[["choice","Trắc nghiệm 4 đáp án"],["truefalse","Đúng / Sai"],["reorder","🔢 Sắp xếp thứ tự"],["fillblank","✏️ Điền từ"]]
@@ -1252,6 +1307,7 @@ function tQSubmit(){
 /* ---- Nhập hàng loạt ---- */
 function tBulkForm(sid){
   const s=bank.find(x=>x.id===sid); if(!s) return;
+  if(!canEditSet(s)){ alert("🔒 Bộ đề này của "+(setOwner(s)||"giáo viên khác")+" — thầy chỉ xem và sao chép, không nhập câu hỏi được."); return; }
   document.getElementById("tBody").innerHTML=`
     <h3>📥 Nhập hàng loạt — ${esc(s.set_name)}</h3>
     <div style="text-align:left;max-width:640px;margin:0 auto">
@@ -1274,6 +1330,7 @@ function tBulkSample(){
 function tBulkSubmit(sid){
   const s=bank.find(x=>x.id===sid); if(!s) return;
   if(isDefaultSet(s)){ alert("📌 Bộ đề mặc định không thể thêm câu hỏi."); return; }
+  if(!canEditSet(s)){ alert("🔒 Bộ đề này của "+(setOwner(s)||"giáo viên khác")+" — thầy chỉ xem và sao chép, không nhập câu hỏi được."); return; }
   let arr;
   try{ arr=JSON.parse(document.getElementById("bulkText").value); if(!Array.isArray(arr)) throw 0; }
   catch(e){ document.getElementById("bulkErr").innerHTML=`<div class="cfgwarn">⚠️ Nội dung chưa đúng định dạng JSON. Bấm "Xem mẫu" để tham khảo nhé!</div>`; return; }
@@ -1401,7 +1458,7 @@ function aiPreview(){
     <span class="note">${q.options.map((o,j)=>`${j===q.correct?"✅":"▫️"} ${esc(o)}`).join(" &nbsp; ")}</span>
     ${q.image_prompt?`<span class="imgprompt">🎨 Gợi ý ảnh: ${esc(q.image_prompt)} <br>→ Gửi prompt này vào chat với trợ lý để vẽ ảnh minh họa.</span>`:""}
   </label>`).join("");
-  const setOpts=bank.filter(s=>!isDefaultSet(s)).map(s=>`<option value="${s.id}">${esc(s.set_name)}</option>`).join("");
+  const setOpts=bank.filter(s=>canEditSet(s)).map(s=>`<option value="${s.id}">${esc(s.set_name)}</option>`).join("");
   out.innerHTML=`<div class="aiprev"><h3>👀 Thầy duyệt câu hỏi (${aiResult.length} câu):</h3>${rows}
     <label><b>Lưu vào bộ đề:</b></label><br>
     <select id="aiSet">${setOpts}<option value="__new">➕ Tạo bộ đề mới...</option></select>
@@ -1417,12 +1474,13 @@ async function aiSave(){
   let sid=document.getElementById("aiSet").value;
   if(sid==="__new"){
     const nm=document.getElementById("aiNewName").value.trim()||"Bộ đề AI "+new Date().toLocaleDateString("vi-VN");
-    const {data}=await sb.from("question_bank").insert({set_name:nm,questions:[]}).select().single();
+    const data=await insertSet(nm,spSetGrade(nm),[]);
     if(!data){ alert("Không lưu được. Kiểm tra mạng nhé thầy!"); return; }
     bank.push(data); sid=data.id;
   }
   const s=bank.find(x=>x.id===sid);
   if(isDefaultSet(s)){ alert("📌 Không thể lưu vào bộ đề mặc định. Thầy chọn bộ đề khác hoặc tạo bộ mới nhé!"); return; }
+  if(!canEditSet(s)){ alert("🔒 Bộ đề này của "+(setOwner(s)||"giáo viên khác")+" — thầy chọn bộ đề của mình hoặc tạo bộ mới nhé!"); return; }
   s.questions=s.questions.concat(kept);
   if(!String(sid).startsWith("fb")) await sb.from("question_bank").update({questions:s.questions}).eq("id",sid);
   SFX.fanfare(); fireworks(5);
