@@ -258,7 +258,7 @@ const CONFIG = {
   SUPABASE_URL: "https://qxoovkdkjbdkzolzpzio.supabase.co",
   SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF4b292a2RramJka3pvbHpwemlvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE5MDUwMTgsImV4cCI6MjEwNzQ4MTAxOH0.IulJ8n9v4L4STSN0h6A77jQY7xpvHH1AnXTVGTQ69Ac",
 };
-const BUILD_ID="bank-owner-grade-20261202";
+const BUILD_ID="auto-must-finish-20261202";
 const SHEET_LOG_URL="https://script.google.com/macros/s/AKfycbzQEzXXgUk23oYVJxF28Bj6fYzrngn662NKhRWrjuxTvqooTtTZy7EZf6EPx5R54cZY/exec";
 /* Tự kiểm tra phiên bản: máy nào còn giữ bản cũ trong bộ nhớ đệm (máy dùng chung ở trường hay dính)
    sẽ tự tải lại đúng 1 lần để nhận bản mới nhất */
@@ -2022,14 +2022,24 @@ async function tAutoDash(){
       ${rows||'<tr><td colspan="3" class="note">Chưa có học sinh.</td></tr>'}</table>
       <button class="btn big red" onclick="tAutoEnd()">🏁 Kết thúc</button>
     </div>`;
-    // Tự động kết thúc khi cả lớp đã về đích
-    if(players.length>0&&finCount>=players.length&&room.phase==="question"){
-      setTimeout(()=>{ if(room.phase==="question") tAutoEndGo(); },3000);
-    }
+    // Tự động kết thúc CHỈ khi mọi bạn trong phòng đều đã làm đủ câu:
+    // lúc hẹn giờ phải kiểm tra lại (bạn vào muộn trong 3 giây chờ vẫn được tính).
+    if(players.length>0&&finCount>=players.length&&room.phase==="question"&&!endScheduled){
+      endScheduled=true;
+      setTimeout(()=>{ endScheduled=false;
+        if(room.phase!=="question") return;
+        const tot=room.question_set.length;
+        if(players.length>0&&players.every(p=>autoProgress(p.id).done>=tot)) tAutoEndGo();
+      },3000);
+    } else if(!(players.length>0&&finCount>=players.length)) endScheduled=false;
   };
+  let endScheduled=false;
   render();
   channel2=sb.channel("tans-auto-"+room.id)
     .on("postgres_changes",{event:"INSERT",schema:"public",table:"answers",filter:"room_id=eq."+room.id},payload=>{ autoAns.push(payload.new); render(); })
+    .on("postgres_changes",{event:"INSERT",schema:"public",table:"players",filter:"room_id=eq."+room.id},payload=>{ // bạn vào muộn sau khi thầy đã bấm Bắt đầu: vẫn phải tính vào danh sách, không được kết thúc khi bạn đó chưa xong
+      if(payload.new&&!players.some(x=>x.id===payload.new.id)) players.push(payload.new);
+      render(); })
     .on("postgres_changes",{event:"UPDATE",schema:"public",table:"players",filter:"room_id=eq."+room.id},payload=>{
       const p=players.find(x=>x.id===payload.new.id); if(p) p.score=payload.new.score; render(); })
     .subscribe();
@@ -2374,7 +2384,7 @@ async function sSpinDone(prize){
   SFX.fanfare(); boom(innerWidth/2,innerHeight/3,60);
   panel.innerHTML=`<div class="spinwin">🎉 Chúc mừng!<br><span>+${prize} điểm</span></div>
     <p class="sub">${newScore!==null?`Tổng điểm của em: <b>${newScore}</b>`:"Điểm đã được cộng vào bảng xếp hạng!"}</p>`;
-  if(sAutoMode()&&room&&room.phase==="question") setTimeout(()=>sAutoNext(),1800);
+  if(sAutoMode()&&room&&room.phase==="question") sAutoScheduleNext(1800);
 }
 function toast(html){
   let t=document.getElementById("toast");
@@ -2699,6 +2709,9 @@ async function sBossSubmitBlank(){
 
 /* ================= CHẾ ĐỘ TỰ ĐỘNG (SELF-PACED) — phía HS ================= */
 let sAutoIdx=0, sAutoStreak=0, sAutoCorrect=0, sAutoBusy=false, sAutoAdv=false, sAutoStarted=false, sAutoQStart=0;
+let sAutoNextTimer=null; // CHỈ CÓ 1 hẹn giờ chuyển câu: hẹn mới thì hủy hẹn cũ, chuyển câu thì hủy luôn
+function sAutoClearNext(){ if(sAutoNextTimer){ clearTimeout(sAutoNextTimer); sAutoNextTimer=null; } }
+function sAutoScheduleNext(ms){ sAutoClearNext(); sAutoNextTimer=setTimeout(()=>{ sAutoNextTimer=null; sAutoNext(); },ms); }
 function sAutoMode(){ return (room&&(room.mode||"live"))==="auto"; }
 function autoPoints(q,cc,ok,ms,streak){
   // Thang điểm 10 cho chế độ Tự động: mỗi câu = 10/N điểm, lưu x100 (tối đa 1000 = 10.0)
@@ -2723,6 +2736,7 @@ async function sAutoBeginSafe(){
 }
 function sAutoBegin(){ sAutoIdx=0; sAutoStreak=0; sAutoCorrect=0; myAnswer=null; sAutoQ(); } // Tự động: vào thẳng câu 1, không dừng ở màn hình phòng
 function sAutoQ(){
+  sAutoClearNext(); // câu mới: hủy mọi hẹn chuyển câu còn sót từ câu trước
   const qs=room.question_set, q=qs[sAutoIdx]; if(!q) return; applyTheme(); sAutoQCur=q;
   sOrd=[]; sOrder=[]; myAnswer=null; sAutoBusy=false; sAutoAdv=false;
   const letters=["A","B","C","D"], order=optOrder(q,sAutoIdx); // mỗi câu đảo khác nhau
@@ -2819,10 +2833,11 @@ function sAutoFeedback(q,ok,pts){
     ${canSpin?spinPanelHtml(sAutoCorrect):`<p class="note">Tự chuyển câu tiếp theo...</p><span class="spin"></span><br><button class="btn big green" onclick="sAutoNext()">Câu tiếp theo ▶</button>`}
   </div>`;
   const wcv=document.getElementById("wheelCv"); if(wcv) drawWheel(wcv,0);
-  if(!canSpin) setTimeout(()=>sAutoNext(),2800);
-  else setTimeout(()=>sAutoNext(),45000);
+  if(!canSpin) sAutoScheduleNext(2800);
+  else sAutoScheduleNext(45000);
 }
 function sAutoNext(){
+  sAutoClearNext(); // chuyển câu là hủy hẹn cũ ngay — không để hẹn cũ nhảy câu tiếp theo
   if(sAutoAdv||room.phase!=="question") return; sAutoAdv=true;
   const N=room.question_set.length;
   sAutoIdx++;
@@ -2831,6 +2846,7 @@ function sAutoNext(){
   else sAutoQ();
 }
 async function sAutoDone(){
+  sAutoClearNext();
   if(timerInt){ clearInterval(timerInt); timerInt=null; }
   let sc=0; try{ const {data}=await sb.from("players").select("score").eq("id",myPlayer.id).single(); sc=data?data.score:0; }catch(e){}
   const N=room.question_set.length;
@@ -2843,6 +2859,7 @@ async function sAutoDone(){
   SFX.fanfare();
 }
 async function sAutoPodium(){
+  sAutoClearNext();
   if(timerInt){ clearInterval(timerInt); timerInt=null; }
   if(isAdv()&&!window._finaleDone){ showFinale(()=>{ window._finaleDone=true; sAutoPodium(); }); return; }
   applyTheme();
