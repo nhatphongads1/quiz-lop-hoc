@@ -304,7 +304,7 @@ const CONFIG = {
   SUPABASE_URL: "https://qxoovkdkjbdkzolzpzio.supabase.co",
   SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF4b292a2RramJka3pvbHpwemlvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE5MDUwMTgsImV4cCI6MjEwNzQ4MTAxOH0.IulJ8n9v4L4STSN0h6A77jQY7xpvHH1AnXTVGTQ69Ac",
 };
-const BUILD_ID="cert-20261205";
+const BUILD_ID="cert-20261205-fix1";
 const SHEET_LOG_URL="https://script.google.com/macros/s/AKfycbzQEzXXgUk23oYVJxF28Bj6fYzrngn662NKhRWrjuxTvqooTtTZy7EZf6EPx5R54cZY/exec";
 /* Tự kiểm tra phiên bản: máy nào còn giữ bản cũ trong bộ nhớ đệm (máy dùng chung ở trường hay dính)
    sẽ tự tải lại đúng 1 lần để nhận bản mới nhất */
@@ -970,13 +970,15 @@ function tOptsHtml(q,order,letters){
 function normBlank(s){ return String(s||"").toLowerCase().replace(/[.,;:!?'"«»()\[\]{}…\-–—\/\\]/g," ").trim().replace(/\s+/g," "); }
 function stripAcc(s){ return String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"d").replace(/Đ/g,"d"); }
 // Từ nối/thừa thường gặp — không tính làm từ khóa khi chấm "đúng ý".
-const BLANK_STOP=["của","và","là","các","những","một","với","trong","để","cho","cần","khi","được","bị","có","không","này","đó","thì","mà","về","từ","đến","sau","trước","như","rất","đã","sẽ","cũng","ở","tại","ra","vào","lên","xuống","qua","lại","theo","vì","do","nên","nếu","hoặc","hay","mỗi","mọi","cả","cùng","ấy","kia","nó","em","anh","chị","bạn","tôi","ta","chúng","họ","mình","còn","vẫn","chỉ","đang"];
+const BLANK_STOP=["của","và","là","các","những","một","với","trong","để","cho","cần","khi","được","bị","có","không","này","đó","thì","mà","về","từ","đến","sau","trước","như","rất","đã","sẽ","cũng","ở","tại","ra","vào","lên","xuống","qua","lại","theo","vì","do","nên","nếu","hoặc","hay","mỗi","mọi","cả","cùng","ấy","kia","nó","em","anh","chị","bạn","tôi","ta","chúng","họ","mình","còn","vẫn","chỉ","đang","nào","lúc","việc","loại","cách"];
+// Bản không dấu của BLANK_STOP — so sánh từ khóa đã khử dấu, nếu so với bản có dấu thì từ nối không bao giờ bị loại (lỗi 05/12: Câu 15–16 chấm 0 dù đủ ý vì kẹt từ "được"/"cách").
+const BLANK_STOP_N=BLANK_STOP.map(w=>stripAcc(w));
 // Từ khóa của 1 đáp án được chấp nhận: ưu tiên trường keywords riêng của câu (mảng hoặc chuỗi ngăn bởi , ;),
 // nếu không có thì tự tách từ đáp án (bỏ dấu câu, bỏ từ nối, bỏ từ 1 ký tự, khử trùng).
 function blankKeywords(q,opt){
   if(Array.isArray(q.keywords)&&q.keywords.length) return q.keywords.map(w=>stripAcc(normBlank(w))).filter(Boolean);
   if(typeof q.keywords==="string"&&q.keywords.trim()) return q.keywords.split(/[;,]/).map(w=>stripAcc(normBlank(w))).filter(Boolean);
-  const words=stripAcc(normBlank(opt)).split(" ").filter(w=>w.length>1&&!BLANK_STOP.includes(w));
+  const words=stripAcc(normBlank(opt)).split(" ").filter(w=>w.length>1&&!BLANK_STOP_N.includes(w));
   return [...new Set(words)];
 }
 // Chấm Điền từ 2 mức: {level: 2 đúng hoàn toàn | 1 đúng ý | 0 chưa đúng, missing: [từ khóa còn thiếu]}
