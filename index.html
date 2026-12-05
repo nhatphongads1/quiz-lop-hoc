@@ -260,7 +260,21 @@
   .stagedot{ width:22px; height:22px; line-height:22px; border-radius:50%; background:#e2e8f0; color:#64748b; font-size:.8rem; font-weight:900; display:inline-block; text-align:center; }
   .stagedot.cur{ background:#4f7cff; color:#fff; box-shadow:0 0 0 2px #bfdbfe; }
   .stagedot.done{ background:#1a9e4b; color:#fff; }
-  .cert{ border:3px dashed #d4a017; border-radius:16px; background:#fffbe6; padding:14px; margin:14px 0; }
+  /* ===== Giấy khen kiểu Pinterest: khung vàng đôi, chữ serif, con dấu vàng ===== */
+  .cert{ position:relative; background:linear-gradient(180deg,#fffdf5,#fbf3d9); border:3px solid #c9a227; border-radius:12px; padding:24px 20px 18px; margin:14px 0; text-align:center; box-shadow:0 0 0 4px #fffdf5,0 0 0 6px #c9a227,0 8px 20px rgba(0,0,0,.14); }
+  .cert::before{ content:""; position:absolute; inset:9px; border:1px solid #d4af37; border-radius:7px; pointer-events:none; }
+  .cert-corner{ position:absolute; font-size:1.3rem; color:#c9a227; line-height:1; }
+  .cert-seal{ width:72px; height:72px; margin:0 auto 4px; border-radius:50%; background:radial-gradient(circle at 35% 30%,#ffe9a8,#d4a017 60%,#a67c00); color:#fff8dc; display:flex; align-items:center; justify-content:center; font-size:2.1rem; box-shadow:0 0 0 3px #fff8dc,0 0 0 5px #c9a227; }
+  .cert-title{ font-family:Georgia,'Times New Roman',serif; font-size:2.1rem; letter-spacing:.3rem; color:#a67c00; font-weight:900; margin:6px 0 2px; }
+  .cert-sub{ font-family:Georgia,'Times New Roman',serif; letter-spacing:.22rem; color:#8a6d1b; font-size:.82rem; }
+  .cert-to{ font-family:Georgia,'Times New Roman',serif; font-style:italic; color:#6b7280; margin:12px 0 0; }
+  .cert-name{ font-family:'Brush Script MT','Segoe Script',cursive; font-size:2.2rem; color:#1f2937; border-bottom:2px solid #c9a227; display:inline-block; padding:0 18px 2px; }
+  .cert-class{ margin:8px 0 4px; font-size:1.15rem; }
+  .cert-body{ margin:8px 0 4px; font-size:1.1rem; line-height:1.55; }
+  .cert-foot{ display:flex; justify-content:space-between; align-items:flex-end; gap:10px; margin-top:16px; padding:0 6px; text-align:left; }
+  .cert-date{ font-size:1rem; }
+  .cert-sign{ text-align:right; font-size:1rem; }
+  .cert-sign-name{ font-family:'Brush Script MT','Segoe Script',cursive; font-size:1.3rem; color:#1f2937; border-top:1px solid #9ca3af; padding:2px 8px 0; display:inline-block; }
   /* ===== Nút QUAY giữa tâm vòng quay ===== */
   .wheelwrap{ position:relative; display:inline-block; }
   .wheelwrap canvas{ max-width:280px; width:100%; height:auto; display:block; }
@@ -290,7 +304,7 @@ const CONFIG = {
   SUPABASE_URL: "https://qxoovkdkjbdkzolzpzio.supabase.co",
   SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF4b292a2RramJka3pvbHpwemlvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE5MDUwMTgsImV4cCI6MjEwNzQ4MTAxOH0.IulJ8n9v4L4STSN0h6A77jQY7xpvHH1AnXTVGTQ69Ac",
 };
-const BUILD_ID="stages-examblock-20261205";
+const BUILD_ID="cert-20261205";
 const SHEET_LOG_URL="https://script.google.com/macros/s/AKfycbzQEzXXgUk23oYVJxF28Bj6fYzrngn662NKhRWrjuxTvqooTtTZy7EZf6EPx5R54cZY/exec";
 /* Tự kiểm tra phiên bản: máy nào còn giữ bản cũ trong bộ nhớ đệm (máy dùng chung ở trường hay dính)
    sẽ tự tải lại đúng 1 lần để nhận bản mới nhất */
@@ -354,6 +368,41 @@ function toggleMusic(){
     musicTimer=setInterval(()=>{ tone(MELODY[i%MELODY.length],0.28,"triangle",0.1); i++; },300);
   } else clearInterval(musicTimer);
 }
+
+/* ============ NHẠC VINH DANH (màn Giấy khen, ~13 giây, WebAudio, có nút tắt/bật) ============ */
+const HonorMusic={
+  timer:null, step:0, nextT:0, playing:false,
+  STEP:60/112/2, // 1 nốt móc đơn ở 112 BPM ≈ 0,268 giây; 48 nốt ≈ 12,9 giây
+  mel:[ // giai điệu chiến thắng Đô trưởng: 6 ô nhịp, 0 = nghỉ
+    72,0,76,0,79,0,84,0,   // Đô Mi Sol Đô'
+    83,0,79,0,76,0,79,0,   // Si Sol Mi Sol
+    81,0,79,0,76,0,74,0,   // La Sol Mi Rê
+    76,0,79,0,84,0,83,0,   // Mi Sol Đô' Si
+    81,0,83,0,84,0,0,0,    // La Si Đô' (giữ)
+    79,0,76,0,72,0,0,0],   // Sol Mi Đô (kết)
+  bass:[48,43,45,41,48,48], // nốt trầm đầu mỗi ô nhịp: Đô Sol La Fa Đô Đô
+  mf(n){ return 440*Math.pow(2,(n-69)/12); },
+  mtone(f,when,d,type,v){ const c=AC; if(!c) return; try{
+    const o=c.createOscillator(), g=c.createGain();
+    o.type=type; o.frequency.value=f;
+    g.gain.setValueAtTime(0.0001,when); g.gain.exponentialRampToValueAtTime(v,when+0.02); g.gain.exponentialRampToValueAtTime(0.0001,when+d);
+    o.connect(g); g.connect(c.destination); o.start(when); o.stop(when+d+0.05);
+  }catch(e){} },
+  start(){ const c=ac(); if(!c) return; this.stop(); this.step=0; this.nextT=c.currentTime+0.15; this.playing=true; this.timer=setInterval(()=>this.sched(),90); this.updateBtn(); },
+  stop(){ if(this.timer){ clearInterval(this.timer); this.timer=null; } this.playing=false; this.updateBtn(); },
+  sched(){ const c=AC; if(!c||!this.timer) return; if(c.state!=="running"){ try{ c.resume(); }catch(e){} return; }
+    while(this.nextT < c.currentTime+0.3){
+      const s=this.step;
+      if(s>=this.mel.length){ this.stop(); return; } // hết giai điệu: tự dừng
+      const bar=Math.floor(s/8), pos=s%8, m=this.mel[s];
+      if(m){ const d=(this.mel[s+1]===0)?this.STEP*1.8:this.STEP*0.95; this.mtone(this.mf(m),this.nextT,d,"triangle",0.28); }
+      if(pos===0||pos===4){ const b=this.bass[bar]; if(b!=null) this.mtone(this.mf(b),this.nextT,this.STEP*1.8,"sine",0.3); }
+      this.step++; this.nextT+=this.STEP;
+    }
+  },
+  updateBtn(){ const b=document.getElementById("certMusicBtn"); if(b) b.textContent=this.playing?"🔊 Tắt nhạc vinh danh":"🎵 Bật nhạc vinh danh"; }
+};
+function toggleHonorMusic(){ if(HonorMusic.playing) HonorMusic.stop(); else HonorMusic.start(); HonorMusic.updateBtn(); }
 
 /* ============ NHẠC CHỜ Ở SẢNH (chỉ phát trên máy thầy) ============ */
 const LobbyMusic={
@@ -3436,7 +3485,7 @@ async function sExamPodium(){
 /* ================= 🏠 TỰ LUYỆN Ở NHÀ =================
    HS tự chọn bộ đề, làm từng câu, biết đúng/sai ngay.
    Không cần GV, không cần đăng nhập, không lưu kết quả lên server. */
-let spName="", spClass="", spGrade=0, spSetId=null, spSetName="", spQs=[], spIdx=0, spCorrect=0, spScore=0, spStreak=0, spBonus=0;
+let spName="", spClass="", spGrade=0, spSetId=null, spSetName="", spQs=[], spIdx=0, spCorrect=0, spHalf=0, spScore=0, spStreak=0, spBonus=0; // spHalf = số câu Điền từ "đúng ý" (nửa điểm) — dùng tính tỉ lệ đạt cho Giấy khen
 const STAGE_SIZE=6; // Tự luyện: mỗi chặng 6 câu (bộ 36 câu = 6 chặng; bộ ≤6 câu = 1 chặng)
 let spStage=0, spStageStartCorrect=0, spStars=[], spStageBonus=0; // chặng hiện tại (0-based), số câu đúng lúc bắt đầu chặng, sao từng chặng đã xong, tổng điểm thưởng chặng
 function spStageCount(){ return Math.max(1,Math.ceil(spQs.length/STAGE_SIZE)); }
@@ -3544,7 +3593,8 @@ function spStart(setId){
   spSetId=s.id; spSetName=s.set_name;
   spQs=[...s.questions];
   for(let i=spQs.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); const t=spQs[i]; spQs[i]=spQs[j]; spQs[j]=t; } // đảo thứ tự câu
-  spIdx=0; spCorrect=0; spScore=0; spStreak=0; spBonus=0; spActive=true;
+  spIdx=0; spCorrect=0; spHalf=0; spScore=0; spStreak=0; spBonus=0; spActive=true;
+  if(typeof HonorMusic!=="undefined") HonorMusic.stop(); // rời màn vinh danh thì dừng nhạc vinh danh
   spStage=0; spStageStartCorrect=0; spStars=[]; spStageBonus=0; // chơi lại: đảo lại thứ tự câu (đã đảo ở trên) + chặng về 1
   SFX.join(); spShowQ();
 }
@@ -3636,7 +3686,7 @@ function spSubmitBlank(){
 function spFeedback(ok, rightHtml, pts){
   const q=spQCur;
   const blLvl=(q.type==="fillblank"&&myAnswer&&myAnswer.level!=null)?myAnswer.level:(ok?2:0);
-  if(ok){ spCorrect++; spStreak++; spScore+=pts; SFX.correct(); boom(innerWidth/2,innerHeight/3,50); }
+  if(ok){ spCorrect++; if(blLvl===1) spHalf++; spStreak++; spScore+=pts; SFX.correct(); boom(innerWidth/2,innerHeight/3,50); }
   else { spStreak=0; SFX.wrong(); }
   const needSpin=ok&&spStreak%SPIN_EVERY===0; // cứ 3 câu đúng liên tiếp → 1 lượt quay
   app.innerHTML=`<div class="card">
@@ -3693,33 +3743,137 @@ function spStageDone(){
   </div>`;
 }
 function spQuit(){ if(confirm("Dừng luyện và về trang chủ?")){ spActive=false; spQCur=null; showHome(); } }
+/* ============ GIẤY KHEN — VẼ PNG BẰNG CANVAS TAY (không cần CDN, chạy cả khi mất mạng) ============ */
+function certFileName(){
+  const d=new Date();
+  const ds=String(d.getDate()).padStart(2,"0")+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+d.getFullYear();
+  const nm=stripAcc(spName||"hoc-sinh").replace(/[^a-zA-Z0-9]+/g,"-").replace(/^-+|-+$/g,"")||"hoc-sinh";
+  return "Giay-khen-"+nm+"-"+ds+".png";
+}
+function certStarPath(c,cx,cy,rO,rI,n){
+  c.beginPath();
+  for(let i=0;i<n*2;i++){ const r=i%2===0?rO:rI, a=-Math.PI/2+i*Math.PI/n;
+    const x=cx+r*Math.cos(a), y=cy+r*Math.sin(a); i===0?c.moveTo(x,y):c.lineTo(x,y); }
+  c.closePath();
+}
+function certWrap(c,text,maxW){
+  const words=String(text).split(/\s+/).filter(Boolean); const lines=[]; let line="";
+  for(const w of words){ const t=line?line+" "+w:w; if(line&&c.measureText(t).width>maxW){ lines.push(line); line=w; } else line=t; }
+  if(line) lines.push(line); return lines;
+}
+function drawCertCanvas(){
+  const W=1000,H=700, cv=document.createElement("canvas"); cv.width=W; cv.height=H;
+  const c=cv.getContext("2d");
+  const SERIF="Georgia,'Times New Roman',serif", SCRIPT="'Brush Script MT','Segoe Script',cursive";
+  c.textAlign="center"; c.textBaseline="alphabetic";
+  // nền ngà + khung vàng đôi
+  c.fillStyle="#fffdf5"; c.fillRect(0,0,W,H);
+  c.fillStyle="#fdf6e3"; c.fillRect(28,28,W-56,H-56);
+  c.strokeStyle="#c9a227"; c.lineWidth=6; c.strokeRect(20,20,W-40,H-40);
+  c.lineWidth=2; c.strokeRect(36,36,W-72,H-72);
+  // hoa văn góc: hình thoi vàng
+  c.fillStyle="#c9a227";
+  [[56,56],[W-56,56],[56,H-56],[W-56,H-56]].forEach(([x,y])=>{ c.save(); c.translate(x,y); c.rotate(Math.PI/4); c.fillRect(-9,-9,18,18); c.restore(); });
+  // con dấu vàng + ngôi sao
+  const sg=c.createRadialGradient(485,92,6,500,108,44);
+  sg.addColorStop(0,"#ffe9a8"); sg.addColorStop(0.6,"#d4a017"); sg.addColorStop(1,"#a67c00");
+  c.fillStyle=sg; c.beginPath(); c.arc(500,108,42,0,Math.PI*2); c.fill();
+  c.strokeStyle="#fff8dc"; c.lineWidth=3; c.beginPath(); c.arc(500,108,34,0,Math.PI*2); c.stroke();
+  c.fillStyle="#fff8dc"; certStarPath(c,500,108,26,11,5); c.fill();
+  // tiêu đề
+  c.fillStyle="#a67c00"; c.font="900 64px "+SERIF;
+  try{ c.letterSpacing="10px"; }catch(e){}
+  c.fillText("GIẤY KHEN",500,215);
+  try{ c.letterSpacing="0px"; }catch(e){}
+  c.fillStyle="#8a6d1b"; c.font="20px "+SERIF;
+  c.fillText("KHEN TẶNG  •  CERTIFICATE OF ACHIEVEMENT",500,252);
+  // tên học sinh
+  c.fillStyle="#6b7280"; c.font="italic 24px "+SERIF;
+  c.fillText("Khen tặng em",500,305);
+  c.fillStyle="#1f2937"; c.font="italic bold 56px "+SERIF;
+  const nm=spName||"____________";
+  c.fillText(nm,500,368);
+  const nw=c.measureText(nm).width;
+  c.strokeStyle="#c9a227"; c.lineWidth=2; c.beginPath(); c.moveTo(500-nw/2-14,382); c.lineTo(500+nw/2+14,382); c.stroke();
+  c.fillStyle="#1f2937"; c.font="24px "+SERIF;
+  c.fillText("Lớp "+(spClass||"______"),500,420);
+  // dòng khen (tự ngắt dòng)
+  const total=spQs.length, full=spCorrect-spHalf, ratio=total?((full+0.5*spHalf)/total):0, pct=Math.round(ratio*100);
+  const n=spStageCount(), totalStars=spStars.reduce((a,b)=>a+b,0), maxStars=n*3;
+  const body1="Đã hoàn thành xuất sắc bộ đề “"+spSetName+"”";
+  const body2="Đạt "+pct+"%  •  "+full+" câu đúng hoàn toàn"+(spHalf?" + "+spHalf+" câu đúng ý":"")+" / "+total+" câu  •  "+totalStars+"/"+maxStars+" sao";
+  c.fillStyle="#333333"; c.font="24px "+SERIF;
+  let y=462;
+  certWrap(c,body1,860).forEach(ln=>{ c.fillText(ln,500,y); y+=32; });
+  certWrap(c,body2,860).forEach(ln=>{ c.fillText(ln,500,y); y+=32; });
+  // chân giấy khen: ngày + trường (trái), chữ ký thầy (phải)
+  const today=new Date().toLocaleDateString("vi-VN",{day:"2-digit",month:"2-digit",year:"numeric"});
+  c.textAlign="left"; c.fillStyle="#1f2937"; c.font="20px "+SERIF;
+  c.fillText("Ngày "+today,120,608);
+  c.fillStyle="#6b7280"; c.font="18px "+SERIF;
+  c.fillText("Trường Tiểu học Gò Công Tây",120,636);
+  c.textAlign="right"; c.strokeStyle="#9ca3af"; c.lineWidth=1;
+  c.beginPath(); c.moveTo(760,588); c.lineTo(940,588); c.stroke();
+  c.fillStyle="#1f2937"; c.font="italic 26px "+SCRIPT;
+  c.fillText("Trương Nguyễn Nhật Phong",880,622);
+  c.fillStyle="#6b7280"; c.font="20px "+SERIF;
+  c.fillText("Giáo viên",880,650);
+  return cv;
+}
+function certPNGDataURL(){ return drawCertCanvas().toDataURL("image/png"); }
+function certDownloadPNG(){
+  try{
+    const a=document.createElement("a");
+    a.href=certPNGDataURL(); a.download=certFileName();
+    document.body.appendChild(a); a.click(); a.remove();
+    return true;
+  }catch(e){ alert("Chưa tải được giấy khen. Thử lại nhé!"); return false; }
+}
 function spResult(){
   spActive=false; spQCur=null;
   spCloseStage(); // chốt chặng cuối (cộng thưởng chặng cuối, ghi sao) — chặng giữa đã chốt ở spStageDone
-  const total=spQs.length, pct=total?Math.round(spCorrect/total*100):0;
+  const total=spQs.length;
+  const full=spCorrect-spHalf; // đúng hoàn toàn (đã trừ câu Điền từ "đúng ý" nửa điểm)
+  const ratio=total?((full+0.5*spHalf)/total):0; // tỉ lệ đạt — đúng công thức thang điểm Kiểm tra
+  const pct=Math.round(ratio*100);
+  const gotCert=ratio>=0.9; // chỉ cấp Giấy khen khi đạt từ 90% trở lên
   const n=spStageCount(), totalStars=spStars.reduce((a,b)=>a+b,0), maxStars=n*3;
   const medal=pct>=80?"🏆":pct>=50?"🎖️":"💪";
   const today=new Date().toLocaleDateString("vi-VN",{day:"2-digit",month:"2-digit",year:"numeric"});
+  const certHtml=gotCert?`<div class="cert" id="certBox">
+    <span class="cert-corner" style="top:8px;left:12px">✦</span>
+    <span class="cert-corner" style="top:8px;right:12px">✦</span>
+    <span class="cert-corner" style="bottom:8px;left:12px">✦</span>
+    <span class="cert-corner" style="bottom:8px;right:12px">✦</span>
+    <div class="cert-seal">★</div>
+    <div class="cert-title">GIẤY KHEN</div>
+    <div class="cert-sub">KHEN TẶNG &nbsp;•&nbsp; CERTIFICATE OF ACHIEVEMENT</div>
+    <p class="cert-to">Khen tặng em</p>
+    <div class="cert-name">${esc(spName)||"____________"}</div>
+    <p class="cert-class">Lớp <b>${esc(spClass)||"______"}</b></p>
+    <p class="cert-body">Đã hoàn thành <b>xuất sắc</b> bộ đề <b>${esc(spSetName)}</b><br>Đạt <b>${pct}%</b> (${full} câu đúng hoàn toàn${spHalf?` + ${spHalf} câu đúng ý`:""} / ${total} câu) • <b>${totalStars}/${maxStars} sao</b></p>
+    <div class="cert-foot">
+      <div class="cert-date">Ngày ${today}<br><span class="note">Trường Tiểu học Gò Công Tây</span></div>
+      <div class="cert-sign"><span class="cert-sign-name">Trương Nguyễn Nhật Phong</span><br><span class="note">Giáo viên</span></div>
+    </div>
+  </div>`:"";
+  const lowHtml=!gotCert?`<p class="sub">💪 Chưa đủ 90% để nhận Giấy khen — chơi lại để thử nhé!</p>`:"";
   app.innerHTML=`<div class="card"><div style="font-size:4rem">${medal}</div>
     <h2>${esc(spName)} <span class="pcls">${esc(spClass)}</span> — Hoàn thành! 🎉</h2>
     <p class="sub">📚 Bộ đề: <b>${esc(spSetName)}</b></p>
     <p style="font-size:1.6rem">⭐ ${totalStars}/${maxStars} sao</p>
-    <p style="font-size:1.3rem">Đúng <b>${spCorrect}/${total}</b> câu (${pct}%) • Sao từng chặng: ${spStars.map(s=>spStageStarsHtml(s)).join(" ")}</p>
+    <p style="font-size:1.3rem">Đúng hoàn toàn <b>${full}/${total}</b> câu${spHalf?` • 🟡 Đúng ý <b>${spHalf}</b> câu`:""} • Tỉ lệ đạt <b>${pct}%</b> • Sao từng chặng: ${spStars.map(s=>spStageStarsHtml(s)).join(" ")}</p>
     <p style="font-size:1.3rem">Tổng điểm: <b>${spScore}</b> <span class="note">(gồm +${spBonus} điểm vòng quay + ${spStageBonus} điểm thưởng chặng)</span></p>
-    <div class="cert">
-      <div style="font-size:2.2rem">🎓</div>
-      <h3 style="margin:4px 0">GIẤY KHEN</h3>
-      <p>Khen tặng em <b>${esc(spName)||"____________"}</b> — Lớp <b>${esc(spClass)||"______"}</b></p>
-      <p>Đã hoàn thành bộ đề <b>${esc(spSetName)}</b></p>
-      <p>Đạt <b>${totalStars}/${maxStars} sao</b> • Đúng <b>${spCorrect}/${total}</b> câu • <b>${spScore}</b> điểm</p>
-      <p class="note">Ngày hoàn thành: ${today}</p>
-    </div>
-    <button class="btn big green" onclick="spStart(spSetId)">🔄 Làm lại đề này</button>
-    <button class="btn big" onclick="showSelfPractice()">📚 Chọn đề khác</button>
-    <br><button class="btn small" onclick="showHome()">← Về trang chủ</button>
+    ${certHtml}${lowHtml}
+    ${gotCert?`<button class="btn big green" onclick="certDownloadPNG()">⬇ Tải giấy khen (PNG)</button>
+    <button class="btn big" id="certMusicBtn" onclick="toggleHonorMusic()">🔊 Tắt nhạc vinh danh</button><br>`:""}
+    <button class="btn big green" onclick="HonorMusic.stop();spStart(spSetId)">${gotCert?"🔄 Làm lại đề này":"🔄 Chơi lại"}</button>
+    <button class="btn big" onclick="HonorMusic.stop();showSelfPractice()">📚 Chọn đề khác</button>
+    <br><button class="btn small" onclick="HonorMusic.stop();showHome()">← Về trang chủ</button>
   </div>`;
   fireworks(6);
-  if(pct>=80) SFX.victory(); else if(pct>=50) SFX.fanfare(); else SFX.correct();
+  if(gotCert) HonorMusic.start(); // nhạc vinh danh chỉ phát ở màn Giấy khen
+  else if(pct>=80) SFX.victory(); else if(pct>=50) SFX.fanfare(); else SFX.correct();
 }
 
 /* ================= KHỞI ĐỘNG ================= */
