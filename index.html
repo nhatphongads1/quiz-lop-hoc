@@ -229,6 +229,16 @@
   .sreotxt{ flex:1; text-align:left; }
   .sreobtns{ display:flex; flex-direction:column; gap:4px; flex-shrink:0; }
   .sreobtns .btn{ padding:5px 11px; font-size:.95rem; }
+  /* ===== Câu nối 2 cột (matching): cột trái cố định, cột phải kéo-thả ===== */
+  .matchwrap{ display:flex; gap:12px; align-items:stretch; }
+  .matchwrap .opts{ flex:1.35; margin:0; }
+  .matchwrap .sreorow{ margin:0; }
+  .matchwrap .sreobtns{ flex-direction:row; }
+  .matchwrap .sreobtns .btn{ padding:4px 9px; font-size:.85rem; }
+  .matchleft{ flex:1; display:grid; gap:12px; align-content:start; }
+  .mleft{ background:#eef3ff; border:3px solid #4f7cff; border-radius:14px; padding:10px 12px;
+    font-size:1.15rem; font-weight:700; text-align:left; display:flex; align-items:center; min-height:62px; }
+  @media (max-width:520px){ .mleft{ font-size:1rem; padding:8px; min-height:54px; } .sreorow{ font-size:1rem; } }
   /* ===== Nút QUAY giữa tâm vòng quay ===== */
   .wheelwrap{ position:relative; display:inline-block; }
   .wheelwrap canvas{ max-width:280px; width:100%; height:auto; display:block; }
@@ -258,7 +268,7 @@ const CONFIG = {
   SUPABASE_URL: "https://qxoovkdkjbdkzolzpzio.supabase.co",
   SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF4b292a2RramJka3pvbHpwemlvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE5MDUwMTgsImV4cCI6MjEwNzQ4MTAxOH0.IulJ8n9v4L4STSN0h6A77jQY7xpvHH1AnXTVGTQ69Ac",
 };
-const BUILD_ID="auto-must-finish-20261202";
+const BUILD_ID="matching-20261205";
 const SHEET_LOG_URL="https://script.google.com/macros/s/AKfycbzQEzXXgUk23oYVJxF28Bj6fYzrngn662NKhRWrjuxTvqooTtTZy7EZf6EPx5R54cZY/exec";
 /* Tự kiểm tra phiên bản: máy nào còn giữ bản cũ trong bộ nhớ đệm (máy dùng chung ở trường hay dính)
    sẽ tự tải lại đúng 1 lần để nhận bản mới nhất */
@@ -802,8 +812,20 @@ function qImg(q){ return q.image_url?`<img class="qimg" src="${esc(q.image_url)}
 function typeTag(q){
   if(q.type==="truefalse") return '<span class="tag">Đúng/Sai</span>';
   if(q.type==="reorder") return '<span class="tag">🔢 Sắp xếp</span>';
+  if(q.type==="matching") return '<span class="tag">🔗 Nối 2 cột</span>';
   if(q.type==="fillblank") return '<span class="tag">✏️ Điền từ</span>';
   return '<span class="tag">Trắc nghiệm</span>';
+}
+// "reorder" và "matching" chấm điểm giống nhau (theo vị trí đúng) nên dùng chung cơ chế.
+function isReoLike(q){ return q&&(q.type==="reorder"||q.type==="matching"); }
+function matchLeftHtml(q){ return `<div class="matchleft">${(q.left||[]).map(l=>`<div class="mleft">${esc(l)}</div>`).join("")}</div>`; }
+function matchPairsHtml(q){ return (q.left||[]).map((l,i)=>`${esc(l)} → <b>${esc(q.options[i])}</b>`).join("<br>"); }
+function typeNote(q){ return q.type==="truefalse"?"• Dạng Đúng/Sai":q.type==="reorder"?"• 🔢 Xếp đúng thứ tự":q.type==="matching"?"• 🔗 Nối 2 cột":q.type==="fillblank"?"• ✏️ Điền từ":""; }
+// Khung đáp án trên màn hình thầy (Trực tiếp + Trùm): matching hiện 2 cột (trái cố định, phải đã xáo).
+function tOptsHtml(q,order,letters){
+  if(q.type==="fillblank") return `<p class="sub">✏️ Học sinh điền đáp án vào ô trống trên máy của mình</p>`;
+  if(q.type==="matching") return `<div class="matchwrap">${matchLeftHtml(q)}<div class="opts" style="margin:0">${order.map((oi,d)=>`<div class="opt dim">${esc(q.options[oi])}</div>`).join("")}</div></div>`;
+  return `<div class="opts">${order.map((oi,d)=>`<div class="opt dim">${letters[d]||"•"}. ${esc(q.options[oi])}</div>`).join("")}</div>`;
 }
 function normBlank(s){ return String(s||"").toLowerCase().trim().replace(/\s+/g," "); }
 function stripAcc(s){ return String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"d").replace(/Đ/g,"d"); }
@@ -1135,7 +1157,7 @@ function tRoomTab(){
       <div id="examOpts" style="display:none;margin:.4em 0"><b>⏱️ Thời gian làm bài:</b>
         <select id="examMin"><option value="15">15 phút</option><option value="30" selected>30 phút</option><option value="45">45 phút</option><option value="60">60 phút</option></select></div>
       <p class="note">🚀 Tự động: HS tự làm hết câu hỏi theo nhịp riêng — thầy chỉ bấm <b>Bắt đầu</b> 1 lần và <b>Kết thúc</b> khi muốn.${canAuto()?"":" <b>Chỉ tài khoản trả phí.</b>"}</p>
-      <p class="note">📝 Kiểm tra: HS làm bài theo nhịp riêng, <b>đảo câu hỏi + đáp án riêng từng bạn</b>, có đồng hồ đếm ngược — chấm theo thang 10, hỗ trợ cả 4 dạng câu hỏi.${canAuto()?"":" <b>Chỉ tài khoản trả phí.</b>"}</p>
+      <p class="note">📝 Kiểm tra: HS làm bài theo nhịp riêng, <b>đảo câu hỏi + đáp án riêng từng bạn</b>, có đồng hồ đếm ngược — chấm theo thang 10, hỗ trợ cả 5 dạng câu hỏi.${canAuto()?"":" <b>Chỉ tài khoản trả phí.</b>"}</p>
       <div id="bossRow" style="margin:.4em 0"><label style="cursor:pointer"><input type="checkbox" id="bossOn" checked style="width:auto"> <b>👹 Trùm Virus cuối màn</b></label>
       <p class="note">Sau câu cuối, cả lớp cùng đánh 👹 Trùm Virus (3 câu ôn lại) — thắng được +30 Xu mỗi bạn. Không có thua, không tính điểm xếp hạng. Chế độ Kiểm tra không có boss.</p></div>
       <button class="btn big green" onclick="tCreateRoom()">🚀 Tạo phòng</button><br>
@@ -1236,6 +1258,11 @@ function tQOptInputs(t,q){
   if(t==="reorder") return `<label><b>Các bước (nhập theo <u>đúng thứ tự</u> từ 1 đến 4):</b></label><br>`+
     [0,1,2,3].map(j=>`<input type="text" id="opt${j}" placeholder="Bước ${j+1} (theo đúng thứ tự)" value="${esc(opts[j]||"")}">`).join("")+
     `<p class="note">💡 Khi chơi, thứ tự các bước sẽ bị đảo lộn — học sinh bấm theo đúng thứ tự để ghi điểm (đúng từng vị trí vẫn được điểm).</p>`;
+  if(t==="matching") return `<label><b>Cột trái (cố định, giữ nguyên thứ tự):</b></label><br>`+
+    [0,1,2,3].map(j=>`<input type="text" id="left${j}" placeholder="Cột trái ${j+1}" value="${esc((q.left||[])[j]||"")}">`).join("")+
+    `<label><b>Cột phải (nhập theo <u>đúng thứ tự khớp</u> với cột trái):</b></label><br>`+
+    [0,1,2,3].map(j=>`<input type="text" id="opt${j}" placeholder="Cột phải ${j+1} (khớp với cột trái ${j+1})" value="${esc(opts[j]||"")}">`).join("")+
+    `<p class="note">💡 Khi chơi, cột phải sẽ bị đảo lộn — học sinh kéo-thả để nối với cột trái cho đúng (đúng từng cặp vẫn được điểm).</p>`;
   if(t==="fillblank") return `<label><b>Đáp án đúng (có thể thêm cách viết khác):</b></label><br>`+
     [0,1,2].map(j=>`<input type="text" id="opt${j}" placeholder="${j===0?"Đáp án đúng (bắt buộc)":"Cách viết khác "+j+" (không bắt buộc)"}" value="${esc(opts[j]||"")}">`).join("")+
     `<p class="note">💡 Hệ thống tự chấp nhận chữ hoa/thường và không dấu (VD: "Hà Nội" = "ha noi").</p>`;
@@ -1247,9 +1274,9 @@ function tQForm(sid,i){
   if(!canEditSet(s)){ alert("🔒 Bộ đề này của "+(setOwner(s)||"giáo viên khác")+" — thầy chỉ xem và sao chép, không thêm/sửa câu hỏi được."); return; }
   const q=i>=0?s.questions[i]:{type:"choice",q:"",options:["","","",""],correct:0,explain:"",image_url:""};
   editingQ={sid,i};
-  const typeOpts=[["choice","Trắc nghiệm 4 đáp án"],["truefalse","Đúng / Sai"],["reorder","🔢 Sắp xếp thứ tự"],["fillblank","✏️ Điền từ"]]
+  const typeOpts=[["choice","Trắc nghiệm 4 đáp án"],["truefalse","Đúng / Sai"],["reorder","🔢 Sắp xếp thứ tự"],["fillblank","✏️ Điền từ"],["matching","🔗 Nối 2 cột"]]
     .map(([v,l])=>`<option value="${v}" ${q.type===v?"selected":""}>${l}</option>`).join("");
-  const hideCorrect=(q.type==="reorder"||q.type==="fillblank");
+  const hideCorrect=(q.type==="reorder"||q.type==="fillblank"||q.type==="matching");
   document.getElementById("tBody").innerHTML=`
     <h3>${i>=0?"✏️ Sửa câu hỏi":"➕ Thêm câu hỏi"} — ${esc(s.set_name)}</h3>
     <div style="text-align:left;max-width:640px;margin:0 auto">
@@ -1274,7 +1301,7 @@ function tQForm(sid,i){
 function tQTypeChange(){
   const t=document.getElementById("qType").value;
   document.getElementById("optBox").innerHTML=tQOptInputs(t,{options:[]});
-  document.getElementById("correctBox").style.display=(t==="reorder"||t==="fillblank")?"none":"";
+  document.getElementById("correctBox").style.display=(t==="reorder"||t==="fillblank"||t==="matching")?"none":"";
 }
 function tQSubmit(){
   const {sid,i}=editingQ;
@@ -1282,11 +1309,17 @@ function tQSubmit(){
   const type=document.getElementById("qType").value;
   const qText=document.getElementById("qText").value.trim();
   if(!qText){ alert("Thầy nhập câu hỏi đã nhé!"); return; }
-  let options, correct;
+  let options, correct, left=[];
   if(type==="truefalse"){ options=["Đúng","Sai"]; correct=parseInt(document.getElementById("qCorrect").value)-1; }
   else if(type==="reorder"){
     options=[0,1,2,3].map(j=>document.getElementById("opt"+j).value.trim());
     if(options.some(o=>!o)){ alert("Thầy nhập đủ 4 bước theo đúng thứ tự nhé!"); return; }
+    correct=0;
+  }
+  else if(type==="matching"){
+    left=[0,1,2,3].map(j=>document.getElementById("left"+j).value.trim());
+    options=[0,1,2,3].map(j=>document.getElementById("opt"+j).value.trim());
+    if(left.some(o=>!o)||options.some(o=>!o)){ alert("Thầy nhập đủ 4 mục cột trái và 4 mục cột phải theo đúng thứ tự nhé!"); return; }
     correct=0;
   }
   else if(type==="fillblank"){
@@ -1301,6 +1334,7 @@ function tQSubmit(){
   }
   if(!(correct>=0&&correct<options.length)){ alert("Số thứ tự đáp án đúng chưa hợp lệ!"); return; }
   const q={type,q:qText,options,correct,explain:document.getElementById("qExplain").value.trim(),image_url:document.getElementById("qImg").value.trim()};
+  if(type==="matching") q.left=left;
   if(i>=0) s.questions[i]=q; else s.questions.push(q);
   SFX.correct(); tQSave(sid);
 }
@@ -1324,7 +1358,8 @@ function tBulkSample(){
     {"type":"choice","q":"Câu hỏi ví dụ?","options":["Đáp án 1","Đáp án 2","Đáp án 3","Đáp án 4"],"correct":1,"explain":"Giải thích...","image_url":""},
     {"type":"truefalse","q":"Câu đúng/sai ví dụ?","options":["Đúng","Sai"],"correct":0,"explain":"Giải thích...","image_url":""},
     {"type":"reorder","q":"Xếp đúng thứ tự các bước rửa tay?","options":["Làm ướt tay","Thoa xà phòng","Chà kỹ kẽ ngón tay","Rửa sạch với nước"],"correct":0,"explain":"...","image_url":""},
-    {"type":"fillblank","q":"Thủ đô của Việt Nam là ...","options":["Hà Nội","Ha Noi"],"correct":0,"explain":"...","image_url":""}
+    {"type":"fillblank","q":"Thủ đô của Việt Nam là ...","options":["Hà Nội","Ha Noi"],"correct":0,"explain":"...","image_url":""},
+    {"type":"matching","q":"Nối mỗi công cụ Paint ở cột A với chức năng ở cột B.","left":["1. Select","2. Copy","3. Fill","4. Text"],"options":["Chọn một phần hình ảnh","Sao chép phần hình đã chọn","Tô màu cho vùng khép kín","Viết chữ lên trang vẽ"],"correct":0,"explain":"...","image_url":""}
   ],null,1);
 }
 function tBulkSubmit(sid){
@@ -1335,17 +1370,23 @@ function tBulkSubmit(sid){
   try{ arr=JSON.parse(document.getElementById("bulkText").value); if(!Array.isArray(arr)) throw 0; }
   catch(e){ document.getElementById("bulkErr").innerHTML=`<div class="cfgwarn">⚠️ Nội dung chưa đúng định dạng JSON. Bấm "Xem mẫu" để tham khảo nhé!</div>`; return; }
   const ok=[];
-  const TYPES=["choice","truefalse","reorder","fillblank"];
+  const TYPES=["choice","truefalse","reorder","fillblank","matching"];
   for(const x of arr){
     if(!x||!x.q) continue;
     const type=TYPES.includes(x.type)?x.type:"choice";
-    let options=null;
+    let options=null, left=null;
     if(type==="truefalse") options=["Đúng","Sai"];
     else if(type==="fillblank"){ const a=Array.isArray(x.options)?x.options.map(String).filter(o=>o.trim()):[]; if(a.length) options=a; }
+    else if(type==="matching"){
+      if(Array.isArray(x.options)&&x.options.length===4&&x.options.every(o=>String(o).trim())
+        &&Array.isArray(x.left)&&x.left.length===4&&x.left.every(o=>String(o).trim())){ options=x.options.map(String); left=x.left.map(String); }
+    }
     else if(Array.isArray(x.options)&&x.options.length===4&&x.options.every(o=>String(o).trim())) options=x.options.map(String);
     if(!options) continue;
     let correct=type==="choice"?(parseInt(x.correct)||0):0; if(correct<0||correct>=options.length) correct=0;
-    ok.push({type,q:String(x.q),options,correct,explain:String(x.explain||""),image_url:String(x.image_url||"")});
+    const qq={type,q:String(x.q),options,correct,explain:String(x.explain||""),image_url:String(x.image_url||"")};
+    if(type==="matching") qq.left=left;
+    ok.push(qq);
   }
   if(!ok.length){ document.getElementById("bulkErr").innerHTML=`<div class="cfgwarn">⚠️ Không có câu hỏi hợp lệ nào để nhập.</div>`; return; }
   s.questions=s.questions.concat(ok);
@@ -1360,7 +1401,7 @@ function tAITab(){
   document.getElementById("tBody").innerHTML=`
     <div style="text-align:left;max-width:640px;margin:0 auto">
       <div class="aimsg">🤖 <b>Trợ lý AI tạo câu hỏi.</b> Thầy nhập ý tưởng (ví dụ: <i>"an toàn khi dùng mạng xã hội, lớp 4, 5 câu"</i>),
-      AI sẽ sinh câu hỏi đủ 4 dạng (trắc nghiệm, đúng/sai, sắp xếp, điền từ) kèm giải thích, đủ 3 cấp độ Bloom (Nhận biết – Thông hiểu – Vận dụng), bám sát yêu cầu cần đạt theo Chương trình 2018 và Khung năng lực số, năng lực AI. Thầy duyệt rồi lưu vào ngân hàng.<br><br>
+      AI sẽ sinh câu hỏi đủ 5 dạng (trắc nghiệm, đúng/sai, sắp xếp, điền từ, nối 2 cột) kèm giải thích, đủ 3 cấp độ Bloom (Nhận biết – Thông hiểu – Vận dụng), bám sát yêu cầu cần đạt theo Chương trình 2018 và Khung năng lực số, năng lực AI. Thầy duyệt rồi lưu vào ngân hàng.<br><br>
       🔑 Cần <b>Gemini API key miễn phí</b> — dán vào ô dưới, key chỉ lưu trên máy thầy.</div>
       <details class="aiguide"><summary>📖 Cách lấy Gemini API key miễn phí (làm 1 lần, khoảng 2 phút)</summary>
       <ol>
@@ -1404,14 +1445,15 @@ Dựa vào ý tưởng sau, hãy tạo đúng ${n} câu hỏi cho học sinh ti�
 Yêu cầu chất lượng (bắt buộc):
 - Đủ 3 cấp độ Bloom: Nhận biết, Thông hiểu, Vận dụng — chia đều 3 cấp độ cho ${n} câu (càng đều càng tốt), mỗi câu ghi rõ "level" là 1 trong 3 giá trị trên.
 - Bám sát yêu cầu cần đạt của môn theo Chương trình 2018 và Khung năng lực số, năng lực AI, phù hợp với chủ đề và khối lớp trong ý tưởng.
-Mỗi câu thuộc 1 trong 4 dạng (trộn đều các dạng cho sinh động):
+Mỗi câu thuộc 1 trong 5 dạng (trộn đều các dạng cho sinh động):
 - "choice": trắc nghiệm 4 đáp án (đáp án nhiễu phải hợp lý, dễ nhầm).
 - "truefalse": câu đúng/sai (options luôn là ["Đúng","Sai"]).
 - "reorder": sắp xếp thứ tự — options là 4 mục theo ĐÚNG thứ tự (VD: các bước thực hiện, quy trình), correct luôn là 0.
+- "matching": nối 2 cột — "left" là 4 mục cột trái (giữ nguyên thứ tự, kèm số thứ tự), "options" là 4 mục cột phải theo ĐÚNG thứ tự khớp với cột trái, correct luôn là 0.
 - "fillblank": điền từ — q chứa chỗ trống "...", options là 1-3 đáp án được chấp nhận (kể cả cách viết không dấu), correct luôn là 0.
 Với mỗi câu, đề xuất thêm "image_prompt" (tiếng Anh, ngắn gọn) để vẽ ảnh minh họa KHÔNG có chữ.
 Trả về DUY NHẤT một JSON hợp lệ, không thêm lời dẫn hay giải thích:
-{"questions":[{"type":"choice","level":"Nhận biết","q":"...","options":["...","...","...","..."],"correct":2,"explain":"...","image_prompt":"..."},{"type":"reorder","q":"Xếp đúng thứ tự...?","options":["Bước 1","Bước 2","Bước 3","Bước 4"],"correct":0,"explain":"...","image_prompt":"..."},{"type":"fillblank","q":"... là ...","options":["Đáp án","Dap an"],"correct":0,"explain":"...","image_prompt":"..."}]}`;
+{"questions":[{"type":"choice","level":"Nhận biết","q":"...","options":["...","...","...","..."],"correct":2,"explain":"...","image_prompt":"..."},{"type":"reorder","q":"Xếp đúng thứ tự...?","options":["Bước 1","Bước 2","Bước 3","Bước 4"],"correct":0,"explain":"...","image_prompt":"..."},{"type":"matching","q":"Nối mỗi mục ở cột A với mục phù hợp ở cột B.","left":["1. Mục A1","2. Mục A2","3. Mục A3","4. Mục A4"],"options":["Mục B1","Mục B2","Mục B3","Mục B4"],"correct":0,"explain":"...","image_prompt":"..."},{"type":"fillblank","q":"... là ...","options":["Đáp án","Dap an"],"correct":0,"explain":"...","image_prompt":"..."}]}`;
   try{
     let j=null, lastErr="";
     const maxTok=Math.min(8000, parseInt(n)*600);
@@ -1434,18 +1476,19 @@ Trả về DUY NHẤT một JSON hợp lệ, không thêm lời dẫn hay giải
     let txt=j.candidates[0].content.parts.map(p=>p.text||"").join("");
     txt=txt.replace(/```json|```/g,"").trim();
     const data=JSON.parse(txt);
-    const TYPES=["choice","truefalse","reorder","fillblank"];
+    const TYPES=["choice","truefalse","reorder","fillblank","matching"];
     aiResult=(data.questions||[]).map(x=>{
       const t=TYPES.includes(x.type)?x.type:"choice";
-      let options;
+      let options, left=[];
       if(t==="truefalse") options=["Đúng","Sai"];
       else if(t==="fillblank") options=Array.isArray(x.options)?x.options.map(String).filter(o=>o.trim()):[];
+      else if(t==="matching"){ options=Array.isArray(x.options)?x.options.map(String):[]; left=Array.isArray(x.left)?x.left.map(String):[]; }
       else options=Array.isArray(x.options)?x.options.map(String):[];
       const lv=String(x.level||"").trim();
       return {type:t, level:lv==="Thông hiểu"?"Thông hiểu":lv==="Vận dụng"?"Vận dụng":"Nhận biết", q:String(x.q||""), options,
         correct:t==="choice"?Math.max(0,parseInt(x.correct)||0):0, explain:String(x.explain||""), image_url:"",
-        image_prompt:String(x.image_prompt||""), keep:true};
-    }).filter(x=>x.q&&x.options.length>0&&(x.type==="fillblank"||x.type==="truefalse"||(x.options.length===4&&x.options.every(o=>o.trim()))));
+        image_prompt:String(x.image_prompt||""), keep:true, ...(t==="matching"?{left}:{})};
+    }).filter(x=>x.q&&x.options.length>0&&(x.type==="fillblank"||x.type==="truefalse"||(x.options.length===4&&x.options.every(o=>o.trim())))&&(x.type!=="matching"||((x.left||[]).length===4&&x.left.every(o=>String(o).trim()))));
     if(!aiResult.length) throw new Error("AI không trả về câu hỏi nào.");
     SFX.correct(); aiPreview();
   }catch(e){ out.innerHTML=`<div class="cfgwarn">⚠️ ${esc(e.message)}<br><span class="note">Kiểm tra lại API key và mạng rồi thử lại nhé thầy.</span></div>`; }
@@ -1455,7 +1498,7 @@ function aiPreview(){
   const out=document.getElementById("gOut");
   const rows=aiResult.map((q,i)=>`<label><input type="checkbox" ${q.keep?"checked":""} onchange="aiResult[${i}].keep=this.checked" style="width:20px;height:20px">
     ${typeTag(q)} <span class="tag">🧠 ${esc(q.level||"Nhận biết")}</span> <b>Câu ${i+1}:</b> ${esc(q.q)}<br>
-    <span class="note">${q.options.map((o,j)=>`${j===q.correct?"✅":"▫️"} ${esc(o)}`).join(" &nbsp; ")}</span>
+    <span class="note">${q.type==="matching"&&q.left?q.left.map((l,j)=>`${esc(l)} → <b>${esc(q.options[j]||"")}</b>`).join(" &nbsp; "):q.options.map((o,j)=>`${j===q.correct?"✅":"▫️"} ${esc(o)}`).join(" &nbsp; ")}</span>
     ${q.image_prompt?`<span class="imgprompt">🎨 Gợi ý ảnh: ${esc(q.image_prompt)} <br>→ Gửi prompt này vào chat với trợ lý để vẽ ảnh minh họa.</span>`:""}
   </label>`).join("");
   const setOpts=bank.filter(s=>canEditSet(s)).map(s=>`<option value="${s.id}">${esc(s.set_name)}</option>`).join("");
@@ -1538,14 +1581,15 @@ ${excerpt}
 Yêu cầu chất lượng (bắt buộc):
 - Đủ 3 cấp độ Bloom: Nhận biết, Thông hiểu, Vận dụng — chia đều 3 cấp độ cho số câu tạo ra (càng đều càng tốt), mỗi câu ghi rõ "level" là 1 trong 3 giá trị trên.
 - Tiếng Việt đơn giản cho học sinh tiểu học, mỗi câu có 1 đáp án đúng duy nhất.
-Mỗi câu thuộc 1 trong 4 dạng (trộn đều các dạng cho sinh động):
+Mỗi câu thuộc 1 trong 5 dạng (trộn đều các dạng cho sinh động):
 - "choice": trắc nghiệm 4 đáp án (đáp án nhiễu phải hợp lý, dễ nhầm, lấy từ nội dung file).
 - "truefalse": câu đúng/sai (options luôn là ["Đúng","Sai"]).
 - "reorder": sắp xếp thứ tự — options là 4 mục theo ĐÚNG thứ tự (VD: các bước thực hiện, quy trình nêu trong file), correct luôn là 0.
+- "matching": nối 2 cột — "left" là 4 mục cột trái (giữ nguyên thứ tự, kèm số thứ tự), "options" là 4 mục cột phải theo ĐÚNG thứ tự khớp với cột trái (lấy từ nội dung file), correct luôn là 0.
 - "fillblank": điền từ — q chứa chỗ trống "...", options là 1-3 đáp án được chấp nhận (kể cả cách viết không dấu), correct luôn là 0.
 Với mỗi câu, đề xuất thêm "image_prompt" (tiếng Anh, ngắn gọn) để vẽ ảnh minh họa KHÔNG có chữ.
 Trả về DUY NHẤT một JSON hợp lệ, không thêm lời dẫn hay giải thích:
-{"questions":[{"type":"choice","level":"Nhận biết","q":"...","options":["...","...","...","..."],"correct":2,"explain":"...","image_prompt":"..."},{"type":"reorder","q":"Xếp đúng thứ tự...?","options":["Bước 1","Bước 2","Bước 3","Bước 4"],"correct":0,"explain":"...","image_prompt":"..."},{"type":"fillblank","q":"... là ...","options":["Đáp án","Dap an"],"correct":0,"explain":"...","image_prompt":"..."}]}`;
+{"questions":[{"type":"choice","level":"Nhận biết","q":"...","options":["...","...","...","..."],"correct":2,"explain":"...","image_prompt":"..."},{"type":"reorder","q":"Xếp đúng thứ tự...?","options":["Bước 1","Bước 2","Bước 3","Bước 4"],"correct":0,"explain":"...","image_prompt":"..."},{"type":"matching","q":"Nối mỗi mục ở cột A với mục phù hợp ở cột B.","left":["1. Mục A1","2. Mục A2","3. Mục A3","4. Mục A4"],"options":["Mục B1","Mục B2","Mục B3","Mục B4"],"correct":0,"explain":"...","image_prompt":"..."},{"type":"fillblank","q":"... là ...","options":["Đáp án","Dap an"],"correct":0,"explain":"...","image_prompt":"..."}]}`;
   try{
     let j=null, lastErr="";
     const maxTok=Math.min(8000, parseInt(n)*600);
@@ -1568,18 +1612,19 @@ Trả về DUY NHẤT một JSON hợp lệ, không thêm lời dẫn hay giải
     let txt=j.candidates[0].content.parts.map(p=>p.text||"").join("");
     txt=txt.replace(/```json|```/g,"").trim();
     const data=JSON.parse(txt);
-    const TYPES=["choice","truefalse","reorder","fillblank"];
+    const TYPES=["choice","truefalse","reorder","fillblank","matching"];
     aiResult=(data.questions||[]).map(x=>{
       const t=TYPES.includes(x.type)?x.type:"choice";
-      let options;
+      let options, left=[];
       if(t==="truefalse") options=["Đúng","Sai"];
       else if(t==="fillblank") options=Array.isArray(x.options)?x.options.map(String).filter(o=>o.trim()):[];
+      else if(t==="matching"){ options=Array.isArray(x.options)?x.options.map(String):[]; left=Array.isArray(x.left)?x.left.map(String):[]; }
       else options=Array.isArray(x.options)?x.options.map(String):[];
       const lv=String(x.level||"").trim();
       return {type:t, level:lv==="Thông hiểu"?"Thông hiểu":lv==="Vận dụng"?"Vận dụng":"Nhận biết", q:String(x.q||""), options,
         correct:t==="choice"?Math.max(0,parseInt(x.correct)||0):0, explain:String(x.explain||""), image_url:"",
-        image_prompt:String(x.image_prompt||""), keep:true};
-    }).filter(x=>x.q&&x.options.length>0&&(x.type==="fillblank"||x.type==="truefalse"||(x.options.length===4&&x.options.every(o=>o.trim()))));
+        image_prompt:String(x.image_prompt||""), keep:true, ...(t==="matching"?{left}:{})};
+    }).filter(x=>x.q&&x.options.length>0&&(x.type==="fillblank"||x.type==="truefalse"||(x.options.length===4&&x.options.every(o=>o.trim())))&&(x.type!=="matching"||((x.left||[]).length===4&&x.left.every(o=>String(o).trim()))));
     if(!aiResult.length) throw new Error("AI không trả về câu hỏi nào từ file này — thầy thử file khác hoặc giảm số câu nhé!");
     SFX.correct(); aiPreview();
   }catch(e){ out.innerHTML=`<div class="cfgwarn">⚠️ ${esc(e.message)}<br><span class="note">Kiểm tra lại API key và mạng rồi thử lại nhé thầy.</span></div>`; }
@@ -1692,12 +1737,10 @@ function tQuestion(){
   const q=qNow(); if(!q) return; applyTheme();
   const idx=room.current, total=room.question_set.length;
   const letters=["A","B","C","D"], order=optOrder(q);
-  const typeNote=q.type==="truefalse"?"• Dạng Đúng/Sai":q.type==="reorder"?"• 🔢 Xếp đúng thứ tự":q.type==="fillblank"?"• ✏️ Điền từ":"";
-  const optsHtml=q.type==="fillblank"
-    ? `<p class="sub">✏️ Học sinh điền đáp án vào ô trống trên máy của mình</p>`
-    : `<div class="opts">${order.map((oi,d)=>`<div class="opt dim">${letters[d]||"•"}. ${esc(q.options[oi])}</div>`).join("")}</div>`;
+  const tNote=typeNote(q);
+  const optsHtml=tOptsHtml(q,order,letters);
   app.innerHTML=`<div class="card">
-    <div class="note">Câu ${idx+1}/${total} ${typeNote}</div>
+    <div class="note">Câu ${idx+1}/${total} ${tNote}</div>
     <div class="timer" id="tmr">${QUESTION_TIME}</div>
     <div class="qtext">${esc(q.q)}</div>${qImg(q)}
     ${optsHtml}
@@ -1735,7 +1778,7 @@ async function tLock(){
     if(!pmap[a.player_id]) continue;
     const bonus=Math.max(0,Math.round(50*(1-a.ms/(QUESTION_TIME*1000))));
     const combo=comboBonus(streakMap[a.player_id]||0);
-    if(q.type==="reorder"){
+    if(isReoLike(q)){
       const frac=Math.max(0,Math.min(1,(a.option_index||0)/q.options.length));
       if(frac>0) pmap[a.player_id].score+=Math.round(100*frac)+(a.is_correct?bonus+combo:0);
     } else if(a.is_correct){
@@ -1758,7 +1801,16 @@ async function tShowReveal(){
   const total=room.question_set.length;
   const letters=["A","B","C","D"], last=idx>=total-1, order=optOrder(q);
   let resultHtml="";
-  if(q.type==="reorder"){
+  if(q.type==="matching"){
+    const full=answers.filter(a=>a.is_correct).length;
+    const part=answers.length-full;
+    resultHtml=`<div class="qtext" style="font-size:1.3rem">Cặp đúng:<br><b>${matchPairsHtml(q)}</b></div>
+    <h3>📊 Kết quả</h3>
+    <div class="bar right" onclick="tWhoPicked(0,'rofull')" style="cursor:pointer"><div style="width:${answers.length?Math.max(8,Math.round(full/answers.length*100)):8}%">🎯 Nối đúng hoàn toàn: ${full}/${answers.length}</div></div>
+    ${part?`<p class="note" onclick="tWhoPicked(0,'ropart')" style="cursor:pointer;text-decoration:underline">💪 ${part} bạn đúng một phần — bấm để xem tên</p>`:""}
+    <p class="note">Điểm tính theo số cặp đúng (mỗi cặp = ${Math.round(100/q.options.length)} điểm).</p>
+    <div id="whoBox"></div>`;
+  } else if(q.type==="reorder"){
     const full=answers.filter(a=>a.is_correct).length;
     const part=answers.length-full;
     resultHtml=`<div class="qtext" style="font-size:1.3rem">Thứ tự đúng:<br><b>${q.options.map((o,i)=>`${i+1}. ${esc(o)}`).join("<br>")}</b></div>
@@ -1909,10 +1961,7 @@ function tBossTeacher(){
   const q=room.question_set[bossQs[bossIdx]]; if(!q){ finishBoss(); return; }
   applyTheme(); bossLocked=false; window._bossAdvBusy=false;
   const letters=["A","B","C","D"], order=optOrder(q,bossQs[bossIdx]);
-  const typeNote=q.type==="truefalse"?"• Dạng Đúng/Sai":q.type==="reorder"?"• 🔢 Xếp đúng thứ tự":q.type==="fillblank"?"• ✏️ Điền từ":"";
-  const optsHtml=q.type==="fillblank"
-    ? `<p class="sub">✏️ Học sinh điền đáp án vào ô trống trên máy của mình</p>`
-    : `<div class="opts">${order.map((oi,d)=>`<div class="opt dim">${letters[d]||"•"}. ${esc(q.options[oi])}</div>`).join("")}</div>`;
+  const optsHtml=tOptsHtml(q,order,letters);
   app.innerHTML=`<div class="card">
     <div class="note">👹 Trùm Virus — Câu boss ${bossIdx+1}/${bossQs.length} • Ôn lại câu ${bossQs[bossIdx]+1}</div>
     <h2>👹 Trùm Virus</h2>
@@ -2092,7 +2141,7 @@ async function tExportExcel(){
   const head2=["Họ tên","Lớp","Điểm số",...qs.map((q,qi)=>`Câu ${qi+1}`)];
   const rows2=s.map(p=>{ const m=ansBy[p.id]||{}; const sc=isExam?(corr(p.id)*10/N).toFixed(1):(isAuto?(p.score/100).toFixed(1):p.score);
     const cells=qs.map((q,qi)=>{ const a=m[qi]; if(!a) return "—";
-      if(q.type==="reorder"){ const cc=a.option_index||0; return (a.is_correct?"✅ ":"⚠️ ")+cc+"/"+q.options.length+" vị trí"; }
+      if(isReoLike(q)){ const cc=a.option_index||0; return (a.is_correct?"✅ ":"⚠️ ")+cc+"/"+q.options.length+(q.type==="matching"?" cặp":" vị trí"); }
       if(q.type==="fillblank") return a.is_correct?"✅ Đúng":"❌ Sai";
       if(isExam) return (a.is_correct?"✅ ":"❌ ")+String(q.options[a.option_index]||"").slice(0,30);
       const order=optOrder(q,qi);
@@ -2504,7 +2553,7 @@ async function sSubmitBlank(auto){
 }
 function sTimeUp(){
   const q=qNow(); if(!q||myAnswer!==null) return;
-  if(q.type==="reorder") sSubmitOrder(true);
+  if(isReoLike(q)) sSubmitOrder(true);
   else if(q.type==="fillblank") sSubmitBlank(true);
 }
 function sQuestion(){
@@ -2512,7 +2561,13 @@ function sQuestion(){
   sOrd=[]; sOrder=[];
   const letters=["A","B","C","D"], order=optOrder(q);
   let body="";
-  if(q.type==="reorder"){
+  if(q.type==="matching"){
+    sOrd=[...order]; sOrder=[...order];
+    body=`<div class="note">🔗 <b>Kéo thả</b> hoặc dùng nút <b>▲ ▼</b> để nối cột phải với cột trái cho đúng</div>
+      <div class="matchwrap">${matchLeftHtml(q)}<div class="opts" id="sopts"></div></div>
+      <button class="btn small" onclick="sResetOrder()">↩️ Xếp lại từ đầu</button>
+      <button class="btn big green" onclick="sSubmitOrder(false)">✅ Xong</button>`;
+  } else if(q.type==="reorder"){
     sOrd=[...order]; sOrder=[...order];
     body=`<div class="note">🔢 <b>Kéo thả</b> hoặc dùng nút <b>▲ ▼</b> để xếp các đáp án theo <b>đúng thứ tự</b> từ 1 đến ${q.options.length}</div>
       <div class="opts" id="sopts"></div>
@@ -2531,7 +2586,7 @@ function sQuestion(){
     <div class="qtext">${esc(q.q)}</div>${qImg(q)}
     ${body}
   </div>`;
-  if(q.type==="reorder") sRenderReorder();
+  if(isReoLike(q)) sRenderReorder();
   if(timerInt) clearInterval(timerInt);
   timerInt=setInterval(()=>{ const r=remain(); const e=document.getElementById("tmr");
     if(e){ e.textContent=r; e.classList.toggle("warn",r<=5); } if(r<=0){ clearInterval(timerInt); sTimeUp(); } },250);
@@ -2550,7 +2605,12 @@ async function sReveal(){
   if(timerInt) clearInterval(timerInt);
   const q=qNow(); if(!q) return; applyTheme();
   let ok=false, rightHtml="";
-  if(q.type==="reorder"){
+  if(q.type==="matching"){
+    const cc=(myAnswer&&myAnswer.t==="reorder")?myAnswer.cc:0;
+    ok=cc===q.options.length;
+    rightHtml=`Cặp đúng:<br><b>${matchPairsHtml(q)}</b>`+
+      (myAnswer&&!ok?`<br><span class="note">Em đúng ${cc}/${q.options.length} cặp — cố lên! 💪</span>`:"");
+  } else if(q.type==="reorder"){
     const cc=(myAnswer&&myAnswer.t==="reorder")?myAnswer.cc:0;
     ok=cc===q.options.length;
     rightHtml=`Thứ tự đúng:<br><b>${q.options.map((o,i)=>`${i+1}. ${esc(o)}`).join("<br>")}</b>`+
@@ -2647,7 +2707,13 @@ async function sBossQ(){
   sOrd=[]; sOrder=[];
   const letters=["A","B","C","D"], order=optOrder(q,origQi);
   let body="";
-  if(q.type==="reorder"){
+  if(q.type==="matching"){
+    sOrd=[...order]; sOrder=[...order];
+    body=`<div class="note">🔗 <b>Kéo thả</b> hoặc dùng nút <b>▲ ▼</b> để nối cột phải với cột trái cho đúng</div>
+      <div class="matchwrap">${matchLeftHtml(q)}<div class="opts" id="sopts"></div></div>
+      <button class="btn small" onclick="sResetOrder()">↩️ Xếp lại từ đầu</button>
+      <button class="btn big green" onclick="sBossSubmitOrder()">✅ Xong</button>`;
+  } else if(q.type==="reorder"){
     sOrd=[...order]; sOrder=[...order];
     body=`<div class="note">🔢 <b>Kéo thả</b> hoặc dùng nút <b>▲ ▼</b> để xếp các đáp án theo <b>đúng thứ tự</b> từ 1 đến ${q.options.length}</div>
       <div class="opts" id="sopts"></div>
@@ -2670,12 +2736,12 @@ async function sBossQ(){
     <div class="qtext">${esc(q.q)}</div>${qImg(q)}
     ${body}
   </div>`;
-  if(q.type==="reorder") sRenderReorder();
+  if(isReoLike(q)) sRenderReorder();
   if(timerInt) clearInterval(timerInt);
   timerInt=setInterval(()=>{ const r=remain(); const e=document.getElementById("tmr");
     if(e){ e.textContent=r; e.classList.toggle("warn",r<=5); }
     if(r<=0){ clearInterval(timerInt); timerInt=null;
-      if(!sBossAnswered){ if(q.type==="reorder") sBossSubmitOrder(); else if(q.type==="fillblank") sBossSubmitBlank(); } }
+      if(!sBossAnswered){ if(isReoLike(q)) sBossSubmitOrder(); else if(q.type==="fillblank") sBossSubmitBlank(); } }
   },250);
 }
 function sBossWaitHtml(){ return `<div class="card"><h2>✅ Đã trả lời!</h2><p class="sub">Chờ xem kết quả đòn đánh nhé...</p><span class="spin"></span></div>`; }
@@ -2716,7 +2782,7 @@ function sAutoMode(){ return (room&&(room.mode||"live"))==="auto"; }
 function autoPoints(q,cc,ok,ms,streak){
   // Thang điểm 10 cho chế độ Tự động: mỗi câu = 10/N điểm, lưu x100 (tối đa 1000 = 10.0)
   const N=room.question_set.length||1, perQ=1000/N;
-  if(q.type==="reorder"){
+  if(isReoLike(q)){
     const frac=Math.max(0,Math.min(1,(cc||0)/q.options.length));
     return Math.round(perQ*frac);
   }
@@ -2741,7 +2807,13 @@ function sAutoQ(){
   sOrd=[]; sOrder=[]; myAnswer=null; sAutoBusy=false; sAutoAdv=false;
   const letters=["A","B","C","D"], order=optOrder(q,sAutoIdx); // mỗi câu đảo khác nhau
   let body="";
-  if(q.type==="reorder"){
+  if(q.type==="matching"){
+    sOrd=[...order]; sOrder=[...order];
+    body=`<div class="note">🔗 <b>Kéo thả</b> hoặc dùng nút <b>▲ ▼</b> để nối cột phải với cột trái cho đúng</div>
+      <div class="matchwrap">${matchLeftHtml(q)}<div class="opts" id="sopts"></div></div>
+      <button class="btn small" onclick="sResetOrder()">↩️ Xếp lại từ đầu</button>
+      <button class="btn big green" onclick="sAutoSubmitOrder(false)">✅ Xong</button>`;
+  } else if(q.type==="reorder"){
     sOrd=[...order]; sOrder=[...order];
     body=`<div class="note">🔢 <b>Kéo thả</b> hoặc dùng nút <b>▲ ▼</b> để xếp theo <b>đúng thứ tự</b></div>
       <div class="opts" id="sopts"></div>
@@ -2760,7 +2832,7 @@ function sAutoQ(){
     <div class="qtext">${esc(q.q)}</div>${qImg(q)}
     ${body}
   </div>`;
-  if(q.type==="reorder") sRenderReorder();
+  if(isReoLike(q)) sRenderReorder();
   sAutoQStart=Date.now();
   if(timerInt) clearInterval(timerInt);
   timerInt=setInterval(()=>{ const r=Math.max(0,QUESTION_TIME-Math.floor((Date.now()-sAutoQStart)/1000));
@@ -2790,7 +2862,7 @@ async function sAutoSubmitBlank(auto){
 }
 function sAutoTimeUp(){
   const q=room.question_set[sAutoIdx]; if(!q||sAutoBusy) return;
-  if(q.type==="reorder") sAutoSubmitOrder(true);
+  if(isReoLike(q)) sAutoSubmitOrder(true);
   else if(q.type==="fillblank") sAutoSubmitBlank(true);
   else { sAutoBusy=true; sAutoRecord(q,0,false,-2); }
 }
@@ -2816,7 +2888,8 @@ function sAutoFeedback(q,ok,pts){
   const N=room.question_set.length;
   const comboHtml=sAutoStreak>=2?`<div class="combo">🔥 Combo x${sAutoStreak}!</div>`:"";
   let rightHtml="";
-  if(q.type==="reorder") rightHtml=`Thứ tự đúng:<br><b>${q.options.map((o,i)=>`${i+1}. ${esc(o)}`).join("<br>")}</b>`;
+  if(q.type==="matching") rightHtml=`Cặp đúng:<br><b>${matchPairsHtml(q)}</b>`;
+  else if(q.type==="reorder") rightHtml=`Thứ tự đúng:<br><b>${q.options.map((o,i)=>`${i+1}. ${esc(o)}`).join("<br>")}</b>`;
   else if(q.type==="fillblank") rightHtml=`Đáp án đúng: <b>${esc(q.options[0])}</b>`;
   else rightHtml=`Đáp án đúng: <b>${esc(q.options[q.correct])}</b>`;
   const earned=Math.floor(sAutoCorrect/SPIN_EVERY), canSpin=earned>spinLastMilestone();
@@ -2934,7 +3007,14 @@ function sExamRender(){
   const letters=["A","B","C","D"];
   let body="";
   sReoExam=false; sExamQ=null;
-  if(q.type==="reorder"){
+  if(q.type==="matching"){
+    sReoExam=true; sExamQ=q;
+    const cur=ans&&ans.order?[...ans.order]:[...order];
+    sOrd=[...order]; sOrder=[...cur];
+    body=`<div class="note">🔗 <b>Kéo thả</b> hoặc dùng nút <b>▲ ▼</b> để nối cột phải với cột trái cho đúng</div>
+      <div class="matchwrap">${matchLeftHtml(q)}<div class="opts" id="sopts"></div></div>
+      <button class="btn small" onclick="sResetOrder()">↩️ Xếp lại từ đầu</button>`;
+  } else if(q.type==="reorder"){
     sReoExam=true; sExamQ=q;
     const cur=ans&&ans.order?[...ans.order]:[...order];
     sOrd=[...order]; sOrder=[...cur];
@@ -2962,7 +3042,7 @@ function sExamRender(){
     <div style="margin-top:10px">${nav}</div>
     <button class="btn big green" style="margin-top:12px" onclick="sExamSubmit(false)">📝 Nộp bài</button>
   </div>`;
-  if(q.type==="reorder") sRenderReorder();
+  if(isReoLike(q)) sRenderReorder();
   if(examTmrInt) clearInterval(examTmrInt);
   examTmrInt=setInterval(()=>{ const e=document.getElementById("examTmr"); if(e) e.textContent=examRemainStr();
     if(examDeadlineMs()&&Date.now()>=examDeadlineMs()){ clearInterval(examTmrInt); examTmrInt=null; sExamSubmit(true); } },1000);
@@ -2970,7 +3050,7 @@ function sExamRender(){
 function sExamSaveCurrent(){
   const qs=room.question_set; if(!qs||!qs.length) return;
   const origIdx=sExamOrd[sExamIdx], q=qs[origIdx]; if(!q) return;
-  if(q.type==="reorder"){ sExamAns[origIdx]={kind:"reorder",order:[...sOrder]}; examSaveLS(); sExamUpsert(origIdx); }
+  if(isReoLike(q)){ sExamAns[origIdx]={kind:"reorder",order:[...sOrder]}; examSaveLS(); sExamUpsert(origIdx); }
   else if(q.type==="fillblank"){ const el=document.getElementById("blankIn"); const v=el?el.value:"";
     if(v.trim()){ sExamAns[origIdx]={kind:"blank",text:v}; examSaveLS(); sExamUpsert(origIdx); }
     else if(sExamAns[origIdx]){ delete sExamAns[origIdx]; examSaveLS(); } }
@@ -3050,7 +3130,8 @@ async function sExamPodium(){
   const review=room.question_set.map((q,qi)=>{
     const a=byQ[qi], ok=a?a.is_correct:false;
     let mineTxt="—", rightTxt="";
-    if(q.type==="reorder"){ const cc=a?a.option_index||0:0; mineTxt=cc+"/"+q.options.length+" vị trí đúng"; rightTxt=q.options.join(" → "); }
+    if(q.type==="matching"){ const cc=a?a.option_index||0:0; mineTxt=cc+"/"+q.options.length+" cặp đúng"; rightTxt=q.left.map((l,i)=>esc(l)+" → "+esc(q.options[i])).join(" • "); }
+    else if(q.type==="reorder"){ const cc=a?a.option_index||0:0; mineTxt=cc+"/"+q.options.length+" vị trí đúng"; rightTxt=q.options.join(" → "); }
     else if(q.type==="fillblank"){ mineTxt=a?"Đã điền":"Chưa điền"; rightTxt="Đáp án: "+esc(q.options[0]); }
     else { mineTxt=(a&&a.option_index>=0)?esc(q.options[a.option_index]):"—"; rightTxt=esc(q.options[q.correct]); }
     return `<tr><td>${qi+1}</td><td style="text-align:left">${esc(q.q)}<br><span class="note">Em chọn: ${mineTxt} ${ok?"✅":"❌"}<br>Đáp án đúng: <b>${rightTxt}</b></span>${q.explain?`<br><span class="note">💡 ${esc(q.explain)}</span>`:""}</td><td>${ok?"✅":"❌"}</td></tr>`;
@@ -3069,7 +3150,7 @@ async function sExamPodium(){
    Không cần GV, không cần đăng nhập, không lưu kết quả lên server. */
 let spName="", spClass="", spGrade=0, spSetId=null, spSetName="", spQs=[], spIdx=0, spCorrect=0, spScore=0, spStreak=0, spBonus=0;
 let spActive=false, spQCur=null; // spActive=true: sRenderReorder() và sDoSpin() dùng luồng tự luyện
-const SP_PTS={choice:10,truefalse:10,reorder:20,fillblank:15}; // điểm mỗi câu đúng
+const SP_PTS={choice:10,truefalse:10,reorder:20,fillblank:15,matching:20}; // điểm mỗi câu đúng
 /* ============ 🏠 TỰ LUYỆN Ở NHÀ ============
    Tên HS nhập tự do, tự động viết hoa chữ cái đầu mỗi từ.
    HS ghi lớp (VD: 5/4) → chỉ thấy bộ đề đúng khối của mình. */
@@ -3149,7 +3230,15 @@ function spShowQ(){
   spQCur=q; myAnswer=null;
   const letters=["A","B","C","D"];
   let body="";
-  if(q.type==="reorder"){
+  if(q.type==="matching"){
+    const order=[...Array(q.options.length).keys()];
+    for(let i=order.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); const t=order[i]; order[i]=order[j]; order[j]=t; }
+    sOrd=[...order]; sOrder=[...order];
+    body=`<div class="note">🔗 Dùng nút <b>▲ ▼</b> để nối cột phải với cột trái cho đúng</div>
+      <div class="matchwrap">${matchLeftHtml(q)}<div class="opts" id="sopts"></div></div>
+      <button class="btn small" onclick="sResetOrder()">↩️ Xếp lại từ đầu</button>
+      <button class="btn big green" onclick="spSubmitOrder()">✅ Xong</button>`;
+  }else if(q.type==="reorder"){
     const order=[...Array(q.options.length).keys()];
     for(let i=order.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); const t=order[i]; order[i]=order[j]; order[j]=t; }
     sOrd=[...order]; sOrder=[...order];
@@ -3172,7 +3261,7 @@ function spShowQ(){
     ${body}
     <br><button class="btn small" onclick="spQuit()">🏠 Dừng luyện</button>
   </div>`;
-  if(q.type==="reorder") sRenderReorder();
+  if(isReoLike(q)) sRenderReorder();
   if(q.type==="fillblank"){ const el=document.getElementById("blankIn"); if(el) el.addEventListener("keydown",e=>{ if(e.key==="Enter") spSubmitBlank(); }); }
 }
 function spAnswerChoice(d){
@@ -3188,8 +3277,9 @@ function spSubmitOrder(){
   sOrder.forEach((oi,pos)=>{ if(oi===pos) cc++; });
   const ok=cc===q.options.length;
   myAnswer={t:"sp-reorder",cc};
-  spFeedback(ok, `Thứ tự đúng:<br><b>${q.options.map((o,i)=>`${i+1}. ${esc(o)}`).join("<br>")}</b>`+
-    (ok?"":`<br><span class="note">Em đúng ${cc}/${q.options.length} vị trí — cố lên! 💪</span>`), ok?SP_PTS.reorder:0);
+  const rightTxt=q.type==="matching"?`Cặp đúng:<br><b>${matchPairsHtml(q)}</b>`:`Thứ tự đúng:<br><b>${q.options.map((o,i)=>`${i+1}. ${esc(o)}`).join("<br>")}</b>`;
+  spFeedback(ok, rightTxt+
+    (ok?"":`<br><span class="note">Em đúng ${cc}/${q.options.length} ${q.type==="matching"?"cặp":"vị trí"} — cố lên! 💪</span>`), ok?(SP_PTS[q.type]||20):0);
 }
 function spSubmitBlank(){
   if(myAnswer!==null||!spActive) return;
