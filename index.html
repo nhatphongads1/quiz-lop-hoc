@@ -12,7 +12,8 @@
   *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   body{ margin:0; font-family:"Segoe UI",system-ui,-apple-system,sans-serif; color:var(--ink);
         background:linear-gradient(135deg,var(--bg1),var(--bg2) 55%,var(--bg3)); min-height:100vh; }
-  #fx{ position:fixed; inset:0; pointer-events:none; z-index:50; }
+  #fx{ position:fixed; inset:0; width:100%; height:100%; pointer-events:none; z-index:50; }
+  html{ overflow-x:clip; } /* chan tran ngang lam gian viewport tren dien thoai (khong pha position:sticky nhu overflow:hidden) */
   .wrap{ max-width:880px; margin:0 auto; padding:18px 14px 40px; }
   .card{ background:var(--card); border-radius:22px; padding:26px 22px; box-shadow:0 12px 40px rgba(0,0,0,.35); text-align:center; }
   h1{ font-size:2rem; margin:.2em 0; } h2{ font-size:1.5rem; margin:.3em 0; } h3{ margin:.6em 0 .3em; }
@@ -285,6 +286,47 @@
     box-shadow:0 4px 14px rgba(0,0,0,.35); }
   .wheelcenter:disabled{ opacity:.55; cursor:default; }
   .wheelcenter:not(:disabled):active{ transform:translate(-50%,-50%) scale(.93); }
+  /* ===== MOBILE (05/12, BUILD mobile1): chi anh huong man hinh hep, desktop giu nguyen ===== */
+  @media (max-width:640px){
+    /* Thanh cong cu: nut du lon de bam, tieu de khong vo */
+    .toolbar{ font-size:.95rem; }
+    .toolbar button{ min-height:44px; padding:8px 16px; font-size:1rem; }
+    .toolbar > span:first-child{ flex:1; min-width:0; }
+    .toolbar small{ display:none; } /* an "v2" tren man hep cho do chat */
+    /* Nut phu: du 44px de bam bang tay */
+    .btn.small{ min-height:44px; padding:11px 18px; font-size:1rem; }
+    /* Nut ▲▼ keo-tha: 44x44; o man hep xep doc (noi 2 cot) de chu co cho tho */
+    .sreobtns .btn{ min-width:44px; min-height:44px; padding:8px 10px; font-size:1.05rem; }
+    .matchwrap .sreobtns{ flex-direction:column; }
+    .matchwrap .sreobtns .btn{ min-width:44px; min-height:44px; padding:8px 10px; font-size:1.05rem; }
+    /* Ma PIN phong thay: vua man hinh dien thoai (chu 4.2rem tran 47-77px) */
+    .pin{ font-size:3rem; letter-spacing:.18em; text-indent:.18em; }
+    /* O tick bang D/S: du cao de bam (o tieu de hang giu nguyen) */
+    .ttrow .ttcell{ min-height:52px; }
+    /* Buc vinh danh: 3 buc co lai vua man hep */
+    .podium{ gap:8px; }
+    .step{ min-width:0; flex:1; }
+    /* Giay khen: chan trang co lai khi hep */
+    .cert-foot{ flex-wrap:wrap; }
+    /* Nen phong phieu luu: iOS khong giu duoc background-attachment:fixed */
+    body.roombg{ background-attachment:scroll !important; }
+    /* Cau hoi + tieu de: vua phai hon tren man hep */
+    .qtext{ font-size:1.35rem; }
+    h1{ font-size:1.7rem; }
+  }
+  /* Man hinh cam ung (ke ca xoay ngang rong 844px): nut phai du lon de bam bang tay */
+  @media (pointer:coarse){
+    .toolbar button{ min-height:44px; padding:8px 16px; font-size:1rem; }
+    .btn.small{ min-height:44px; padding:11px 18px; font-size:1rem; }
+    .sreobtns .btn{ min-width:44px; min-height:44px; padding:8px 10px; font-size:1.05rem; }
+    .matchwrap .sreobtns .btn{ min-width:44px; min-height:44px; padding:8px 10px; font-size:1.05rem; }
+  }
+  @media (max-width:380px){
+    .pin{ font-size:2.6rem; letter-spacing:.14em; text-indent:.14em; }
+    .matchwrap{ gap:8px; }
+    .mleft{ font-size:.95rem; padding:8px; }
+    .sreorow{ padding:8px 10px; gap:8px; }
+  }
 </style>
 </head>
 <body>
@@ -304,7 +346,7 @@ const CONFIG = {
   SUPABASE_URL: "https://qxoovkdkjbdkzolzpzio.supabase.co",
   SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF4b292a2RramJka3pvbHpwemlvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE5MDUwMTgsImV4cCI6MjEwNzQ4MTAxOH0.IulJ8n9v4L4STSN0h6A77jQY7xpvHH1AnXTVGTQ69Ac",
 };
-const BUILD_ID="cert-20261205-fix1";
+const BUILD_ID="cert-20261205-mobile1";
 const SHEET_LOG_URL="https://script.google.com/macros/s/AKfycbzQEzXXgUk23oYVJxF28Bj6fYzrngn662NKhRWrjuxTvqooTtTZy7EZf6EPx5R54cZY/exec";
 /* Tự kiểm tra phiên bản: máy nào còn giữ bản cũ trong bộ nhớ đệm (máy dùng chung ở trường hay dính)
    sẽ tự tải lại đúng 1 lần để nhận bản mới nhất */
@@ -2720,8 +2762,15 @@ function sReoDrop(targetR){
   reoDragOi=null; sReoExamTouch(); SFX.click(); sRenderReorder();
 }
 function sReoTS(e,row){
-  if(myAnswer!==null||e.target.closest("button")) return;
-  reoDrag={r:+row.dataset.r, y0:e.touches[0].clientY, row, ni:null};
+  if(myAnswer!==null) return;
+  const t=e.touches[0];
+  // Cham that su nam tren cum nut ▲▼ thi de nut xu ly (khong keo).
+  // Dung toa do that thay vi e.target: trinh duyet mobile tu "hut" diem cham ve nut
+  // gan nhat (touch adjustment) nen e.target co the la nut du ngon tay dang dat tren vung chu.
+  const btns=row.querySelector(".sreobtns");
+  if(btns){ const r=btns.getBoundingClientRect();
+    if(t.clientX>=r.left&&t.clientX<=r.right&&t.clientY>=r.top&&t.clientY<=r.bottom) return; }
+  reoDrag={r:+row.dataset.r, y0:t.clientY, row, ni:null};
   row.classList.add("drag");
 }
 function sReoTM(e,row){
@@ -2750,6 +2799,18 @@ function sReoTE(){
   }
   sRenderReorder();
 }
+// Xoay ngang/doc giua luc dang keo-tha: huy thao tac keo (toa do cu khong con dung),
+// giu nguyen cau + diem (khong mat trang thai). resize cung bat khi xoay may.
+addEventListener("resize",()=>{ try{
+  if(!reoDrag) return; const row=reoDrag.row; reoDrag=null;
+  if(row){ row.style.transform=""; row.style.zIndex=""; row.classList.remove("drag","over"); }
+  sRenderReorder();
+}catch(e){} });
+addEventListener("orientationchange",()=>{ try{
+  if(!reoDrag) return; const row=reoDrag.row; reoDrag=null;
+  if(row){ row.style.transform=""; row.style.zIndex=""; row.classList.remove("drag","over"); }
+  sRenderReorder();
+}catch(e){} });
 function sResetOrder(){ if(myAnswer!==null) return; sOrder=[...sOrd]; sReoExamTouch(); SFX.click(); sRenderReorder(); }
 async function sSubmitOrder(auto){
   if(myAnswer!==null) return;
