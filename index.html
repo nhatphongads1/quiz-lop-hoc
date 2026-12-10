@@ -265,6 +265,16 @@
   /* Huong dan go Dap an Dien tu duoi o nhap (11/12): co dau hay khong dau deu duoc */
   .blankhint{ margin:10px 0 4px; padding:10px 12px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:10px;
     font-size:calc(1.05rem*var(--qscale,1)); line-height:1.5; color:#334155; text-align:left; }
+  /* ===== Tự luyện làm lại (10/12): hộp nhắc khi sai + dấu ✓/✗/🔒 trên hàng sắp xếp/bảng Đúng-Sai ===== */
+  .spretry{ margin:10px 0 4px; padding:10px 12px; background:#fff7ed; border:2px solid #f59e0b; border-radius:10px;
+    font-size:calc(1.05rem*var(--qscale,1)); line-height:1.5; color:#92400e; text-align:left; font-weight:700; }
+  .spretry:empty{ display:none; }
+  .sreorow.locked{ background:#f0fdf4; border-color:#1a9e4b; cursor:default; }
+  .sreomark{ font-weight:900; font-size:1.3rem; flex-shrink:0; }
+  .sreomark.ok{ color:#1a9e4b; } .sreomark.no{ color:#d21f2b; }
+  .sreolock{ color:#1a9e4b; font-weight:900; font-size:1.1rem; flex-shrink:0; }
+  .ttmark{ font-weight:900; margin-left:6px; flex-shrink:0; }
+  .ttmark.ok{ color:#1a9e4b; } .ttmark.no{ color:#d21f2b; }
   /* ===== Chặng Tự luyện: chấm tiến trình + giấy khen ===== */
   .stagedots{ display:inline-flex; gap:4px; vertical-align:middle; }
   .stagedot{ width:22px; height:22px; line-height:22px; border-radius:50%; background:#e2e8f0; color:#64748b; font-size:.8rem; font-weight:900; display:inline-block; text-align:center; }
@@ -356,7 +366,7 @@ const CONFIG = {
   SUPABASE_URL: "https://qxoovkdkjbdkzolzpzio.supabase.co",
   SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF4b292a2RramJka3pvbHpwemlvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE5MDUwMTgsImV4cCI6MjEwNzQ4MTAxOH0.IulJ8n9v4L4STSN0h6A77jQY7xpvHH1AnXTVGTQ69Ac",
 };
-const BUILD_ID="cert-20261205-mobile2";
+const BUILD_ID="tuluyen-retry-20261210";
 const SHEET_LOG_URL="https://script.google.com/macros/s/AKfycbzQEzXXgUk23oYVJxF28Bj6fYzrngn662NKhRWrjuxTvqooTtTZy7EZf6EPx5R54cZY/exec";
 /* Tự kiểm tra phiên bản: máy nào còn giữ bản cũ trong bộ nhớ đệm (máy dùng chung ở trường hay dính)
    sẽ tự tải lại đúng 1 lần để nhận bản mới nhất */
@@ -1000,7 +1010,14 @@ function ttTableHtml(q,picks,interactive){
   const head=`<div class="tthead"><div class="ttstmt">Nhận định</div><div class="ttcell">Đúng</div><div class="ttcell">Sai</div></div>`;
   const rows=st.map((s,i)=>{
     const p=picks?picks[i]:null;
-    if(interactive) return `<div class="ttrow"><div class="ttstmt">${String.fromCharCode(97+i)}) ${esc(s)}</div><button type="button" class="ttcell${p==="Đúng"?" on-true":""}" onclick="ttPick(${i},'Đúng')">✓ Đúng</button><button type="button" class="ttcell${p==="Sai"?" on-false":""}" onclick="ttPick(${i},'Sai')">✗ Sai</button></div>`;
+    if(interactive){
+      // Tự luyện làm lại: hàng đúng đã khóa (hiện ✓, nút mờ), hàng sai hiện ✗ cho tới khi tick lại.
+      const locked=(ttMode==="sp"&&typeof spTTLock!=="undefined"&&spTTLock&&spTTLock[i]);
+      const wasWrong=(ttMode==="sp"&&typeof spTTWrong!=="undefined"&&spTTWrong&&spTTWrong[i]);
+      const mark=locked?` <span class="ttmark ok">✓</span>`:wasWrong?` <span class="ttmark no">✗</span>`:"";
+      if(locked) return `<div class="ttrow"><div class="ttstmt">${String.fromCharCode(97+i)}) ${esc(s)}${mark}</div><button type="button" class="ttcell${p==="Đúng"?" on-true":""}" disabled>✓ Đúng</button><button type="button" class="ttcell${p==="Sai"?" on-false":""}" disabled>✗ Sai</button></div>`;
+      return `<div class="ttrow"><div class="ttstmt">${String.fromCharCode(97+i)}) ${esc(s)}${mark}</div><button type="button" class="ttcell${p==="Đúng"?" on-true":""}" onclick="ttPick(${i},'Đúng')">✓ Đúng</button><button type="button" class="ttcell${p==="Sai"?" on-false":""}" onclick="ttPick(${i},'Sai')">✗ Sai</button></div>`;
+    }
     return `<div class="ttrow"><div class="ttstmt">${String.fromCharCode(97+i)}) ${esc(s)}</div><div class="ttcell${p==="Đúng"?" on-true":""}">Đúng</div><div class="ttcell${p==="Sai"?" on-false":""}">Sai</div></div>`;
   }).join("");
   return head+rows;
@@ -1012,10 +1029,13 @@ function ttPick(i,v){
   else if(ttMode==="boss"){ if(sBossAnswered) return; }
   else if(ttMode==="auto"){ if(sAutoBusy) return; }
   else if(myAnswer!==null) return; // trực tiếp + tự luyện: đã nộp thì khóa
+  if(ttMode==="sp"&&typeof spTTLock!=="undefined"&&spTTLock&&spTTLock[i]) return; // tự luyện: hàng đúng đã khóa, không tick lại
   ttPicks[i]=v;
   document.querySelectorAll(".ttrow").forEach((row,ri)=>{ if(ri!==i) return; const c=row.querySelectorAll(".ttcell"); c.forEach(x=>x.classList.remove("on-true","on-false")); if(v==="Đúng"&&c[0]) c[0].classList.add("on-true"); if(v==="Sai"&&c[1]) c[1].classList.add("on-false"); });
   const done=document.getElementById("ttDone"); if(done) done.disabled=!ttPicks.every(p=>p==="Đúng"||p==="Sai");
   if(ttMode==="exam") ttExamTouch();
+  // Tự luyện làm lại: tick lại hàng từng sai thì bỏ dấu ✗ của hàng đó (vẽ lại bảng từ ttPicks).
+  if(ttMode==="sp"&&typeof spTTWrong!=="undefined"&&spTTWrong&&spTTWrong[i]){ spTTWrong[i]=false; const box=document.getElementById("ttbox"); if(box&&typeof spQCur!=="undefined"&&spQCur) box.innerHTML=ttTableHtml(spQCur,ttPicks,true); }
   SFX.click();
 }
 function ttExamTouch(){ if(ttMode!=="exam"||!sExamQ) return; const origIdx=sExamOrd[sExamIdx]; sExamAns[origIdx]={kind:"truetable",picks:[...ttPicks]}; examSaveLS(); sExamDoneLine(); }
@@ -2745,17 +2765,24 @@ let sAutoBlankLast=null; // {val, level} cau Dien tu Tu dong vua nop — de man 
 function sRenderReorder(){
   const q=spActive?spQCur:((sReoExam&&sExamMode())?sExamQ:(sBossActive?sBossQCur:(sAutoMode()?sAutoQCur:qNow()))); if(!q) return;
   const box=document.getElementById("sopts"); if(!box) return;
-  box.innerHTML=sOrder.map((oi,r)=>`
-    <div class="sreorow" data-r="${r}" draggable="true">
+  box.innerHTML=sOrder.map((oi,r)=>{
+    // Tự luyện làm lại: cặp đúng của matching đã khóa (🔒 + ✓, nút mờ); dấu ✓/✗ theo lần nộp sai gần nhất.
+    const locked=(spActive&&q.type==="matching"&&typeof spMatchLock!=="undefined"&&spMatchLock&&spMatchLock[r]);
+    const markOk=locked||(spActive&&typeof spReoMarks!=="undefined"&&spReoMarks&&spReoMarks[r]);
+    const markBad=(spActive&&typeof spReoMarks!=="undefined"&&spReoMarks&&!spReoMarks[r]&&!locked);
+    const mark=markOk?`<span class="sreomark ok">✓</span>`:markBad?`<span class="sreomark no">✗</span>`:"";
+    const lockBadge=locked?`<span class="sreolock">🔒</span>`:"";
+    return `
+    <div class="sreorow${locked?" locked":""}" data-r="${r}" draggable="true">
       <span class="sreonum">${r+1}</span>
-      <span class="sreotxt">${esc(q.options[oi])}</span>
+      <span class="sreotxt">${esc(q.options[oi])}</span>${mark}${lockBadge}
       <span class="sreobtns">
-        <button class="btn small" onclick="sReoMove(${r},-1)" ${r===0?"disabled":""}>▲</button>
-        <button class="btn small" onclick="sReoMove(${r},1)" ${r===sOrder.length-1?"disabled":""}>▼</button>
+        <button class="btn small" onclick="sReoMove(${r},-1)" ${(r===0||locked)?"disabled":""}>▲</button>
+        <button class="btn small" onclick="sReoMove(${r},1)" ${(r===sOrder.length-1||locked)?"disabled":""}>▼</button>
       </span>
-    </div>`).join("");
+    </div>`;}).join("");
   box.querySelectorAll(".sreorow").forEach(row=>{
-    row.addEventListener("dragstart",e=>{ reoDragOi=sOrder[+row.dataset.r]; row.classList.add("drag"); e.dataTransfer.effectAllowed="move"; try{e.dataTransfer.setData("text/plain","x");}catch(_){} });
+    row.addEventListener("dragstart",e=>{ if(spActive&&q.type==="matching"&&typeof spMatchLock!=="undefined"&&spMatchLock&&spMatchLock[+row.dataset.r]){ e.preventDefault(); return; } reoDragOi=sOrder[+row.dataset.r]; row.classList.add("drag"); e.dataTransfer.effectAllowed="move"; try{e.dataTransfer.setData("text/plain","x");}catch(_){} });
     row.addEventListener("dragend",()=>{ row.classList.remove("drag"); reoDragOi=null; });
     row.addEventListener("dragover",e=>{ e.preventDefault(); row.classList.add("over"); });
     row.addEventListener("dragleave",()=>row.classList.remove("over"));
@@ -2769,22 +2796,34 @@ function sRenderReorder(){
 function sReoExamTouch(){ // HS vua xep o bai Kiem tra: luu ngay de bo dem "Da lam" nhay len, khoi doi chuyen cau
   if(!sReoExam||!sExamQ) return; const origIdx=sExamOrd[sExamIdx];
   sExamAns[origIdx]={kind:"reorder",order:[...sOrder]}; examSaveLS(); sExamDoneLine(); }
+// Tự luyện làm lại (matching): thứ tự mới có giữ nguyên mọi cặp đúng đã khóa không?
+function spOrderKeepsLocks(next){
+  if(!spMatchLock) return true;
+  return spMatchLock.every((locked,i)=>!locked||next[i]===sOrder[i]);
+}
 function sReoMove(r,dir){
   if(myAnswer!==null) return;
   const n=r+dir; if(n<0||n>=sOrder.length) return;
+  if(spActive&&spQCur&&spQCur.type==="matching"&&spMatchLock&&(spMatchLock[r]||spMatchLock[n])) return; // cặp đúng đã khóa thì không đổi chỗ
+  if(spActive) spReoMarks=null; // đã xếp lại thì dấu ✓/✗ của lần nộp trước hết hiệu lực
   [sOrder[r],sOrder[n]]=[sOrder[n],sOrder[r]];
   sReoExamTouch(); SFX.click(); sRenderReorder();
 }
 function sReoDrop(targetR){
   if(myAnswer!==null||reoDragOi===null||reoDragOi===undefined) return;
   const from=sOrder.indexOf(reoDragOi);
-  sOrder.splice(from,1);
+  const next=[...sOrder];
+  next.splice(from,1);
   let t=targetR; if(from<targetR) t=targetR-1;
-  sOrder.splice(Math.max(0,Math.min(sOrder.length,t)),0,reoDragOi);
+  next.splice(Math.max(0,Math.min(next.length,t)),0,reoDragOi);
+  if(spActive&&spQCur&&spQCur.type==="matching"&&spMatchLock&&!spOrderKeepsLocks(next)){ reoDragOi=null; sRenderReorder(); return; } // kéo làm xô cặp đã khóa thì hủy
+  sOrder=next;
+  if(spActive) spReoMarks=null;
   reoDragOi=null; sReoExamTouch(); SFX.click(); sRenderReorder();
 }
 function sReoTS(e,row){
   if(myAnswer!==null) return;
+  if(spActive&&spQCur&&spQCur.type==="matching"&&spMatchLock&&spMatchLock[+row.dataset.r]) return; // hàng cặp đúng đã khóa thì không kéo
   const t=e.touches[0];
   // Cham that su nam tren cum nut ▲▼ thi de nut xu ly (khong keo).
   // Dung toa do that thay vi e.target: trinh duyet mobile tu "hut" diem cham ve nut
@@ -2815,8 +2854,12 @@ function sReoTE(){
   const {r,ni}=reoDrag;
   reoDrag=null;
   if(ni!==null&&ni!==undefined&&ni!==r){
-    const [oi]=sOrder.splice(r,1);
-    sOrder.splice(ni,0,oi);
+    const next=[...sOrder];
+    const [oi]=next.splice(r,1);
+    next.splice(ni,0,oi);
+    if(spActive&&spQCur&&spQCur.type==="matching"&&spMatchLock&&!spOrderKeepsLocks(next)){ sRenderReorder(); return; } // kéo làm xô cặp đã khóa thì hủy
+    sOrder=next;
+    if(spActive) spReoMarks=null;
     sReoExamTouch(); SFX.click();
   }
   sRenderReorder();
@@ -2833,7 +2876,17 @@ addEventListener("orientationchange",()=>{ try{
   if(row){ row.style.transform=""; row.style.zIndex=""; row.classList.remove("drag","over"); }
   sRenderReorder();
 }catch(e){} });
-function sResetOrder(){ if(myAnswer!==null) return; sOrder=[...sOrd]; sReoExamTouch(); SFX.click(); sRenderReorder(); }
+function sResetOrder(){
+  if(myAnswer!==null) return;
+  if(spActive&&spQCur&&spQCur.type==="matching"&&spMatchLock){
+    // Tự luyện làm lại: chỉ xếp lại các cặp chưa khóa, giữ nguyên cặp đúng đã khóa.
+    const lockedItems=new Set(); sOrder.forEach((oi,i)=>{ if(spMatchLock[i]) lockedItems.add(oi); });
+    const rest=sOrd.filter(oi=>!lockedItems.has(oi)); // mục chưa khóa, theo thứ tự ban đầu
+    let k=0; sOrder=sOrder.map((oi,i)=>spMatchLock[i]?oi:rest[k++]);
+  } else sOrder=[...sOrd];
+  if(spActive) spReoMarks=null;
+  sReoExamTouch(); SFX.click(); sRenderReorder();
+}
 async function sSubmitOrder(auto){
   if(myAnswer!==null) return;
   const q=qNow(); if(!q) return;
@@ -3573,9 +3626,11 @@ async function sExamPodium(){
 /* ================= 🏠 TỰ LUYỆN Ở NHÀ =================
    HS tự chọn bộ đề, làm từng câu, biết đúng/sai ngay.
    Không cần GV, không cần đăng nhập, không lưu kết quả lên server. */
-let spName="", spClass="", spGrade=0, spSetId=null, spSetName="", spQs=[], spIdx=0, spCorrect=0, spHalf=0, spScore=0, spStreak=0, spBonus=0; // spHalf = số câu Điền từ "đúng ý" (nửa điểm) — dùng tính tỉ lệ đạt cho Giấy khen
+let spName="", spClass="", spGrade=0, spSetId=null, spSetName="", spQs=[], spIdx=0, spCorrect=0, spHalf=0, spScore=0, spStreak=0, spBonus=0; // spHalf = số câu Điền từ "đúng ý" (nửa điểm)
+let spWrong=0, spFirstTry=0, spQScore=0, spQMax=0; // làm lại (10/12): số lần sai ở câu hiện tại; số câu đúng ngay lần đầu; điểm câu đã đạt/tối đa (không gồm thưởng quay/thưởng chặng)
+let spMatchLock=null, spReoMarks=null, spTTLock=null, spTTWrong=null, spWrongOpts=new Set(); // trạng thái làm lại của câu hiện tại
 const STAGE_SIZE=6; // Tự luyện: mỗi chặng 6 câu (bộ 36 câu = 6 chặng; bộ ≤6 câu = 1 chặng)
-let spStage=0, spStageStartCorrect=0, spStars=[], spStageBonus=0; // chặng hiện tại (0-based), số câu đúng lúc bắt đầu chặng, sao từng chặng đã xong, tổng điểm thưởng chặng
+let spStage=0, spStageStartFirst=0, spStars=[], spStageBonus=0; // chặng hiện tại (0-based), số câu đúng ngay lần đầu lúc bắt đầu chặng, sao từng chặng đã xong, tổng điểm thưởng chặng
 function spStageCount(){ return Math.max(1,Math.ceil(spQs.length/STAGE_SIZE)); }
 function spStageLen(i){ return Math.min(STAGE_SIZE, spQs.length-i*STAGE_SIZE); } // số câu của chặng i (chặng cuối có thể ít hơn 6)
 // Sao của chặng (tính theo tỉ lệ đúng): 3 sao = đúng hết, 2 sao = đúng từ 2/3 trở lên, 1 sao = đúng ít nhất 1 câu, 0 sao = 0 câu.
@@ -3588,8 +3643,9 @@ function spStageDotsHtml(){
 }
 function spStageHeadHtml(){ return `Chặng ${Math.min(spStage+1,spStageCount())}/${spStageCount()} ${spStageDotsHtml()}`; }
 // Thống kê chặng hiện tại (chưa cộng thưởng): {cc, len, stars, bonus} — thưởng chặng = 5 điểm × số sao.
+// cc = số câu ĐÚNG NGAY LẦN ĐẦU trong chặng (sai rồi làm lại đúng vẫn qua câu nhưng không tính sao).
 function spStageStats(){
-  const len=spStageLen(spStage), cc=spCorrect-spStageStartCorrect;
+  const len=spStageLen(spStage), cc=spFirstTry-spStageStartFirst;
   const stars=spStageStars(cc,len);
   return {cc, len, stars, bonus:stars*5};
 }
@@ -3598,7 +3654,7 @@ function spCloseStage(){
   if(spStage>=spStageCount()) return {cc:0,len:0,stars:0,bonus:0};
   const st=spStageStats();
   spScore+=st.bonus; spStageBonus+=st.bonus; spStars.push(st.stars);
-  spStage++; spStageStartCorrect=spCorrect;
+  spStage++; spStageStartFirst=spFirstTry;
   return st;
 }
 function spStagePraise(stars){
@@ -3610,6 +3666,16 @@ function spStagePraise(stars){
 let spActive=false, spQCur=null; // spActive=true: sRenderReorder() và sDoSpin() dùng luồng tự luyện
 let spOrd=[]; // thứ tự đáp án đã đảo của câu trắc nghiệm/Đúng-Sai đang làm (spShowQ xáo mỗi lượt)
 const SP_PTS={choice:10,truefalse:10,reorder:20,fillblank:15,matching:20,truetable:20}; // điểm mỗi câu đúng
+// Điểm câu Tự luyện khi làm lại: mỗi lần sai giảm một nửa — sai 1 lần còn 1/2, sai 2 lần còn 1/4...
+// Điền từ "đúng ý" (level 1) = nửa điểm của mức còn lại: sai 1 lần rồi đúng ý thì được 1/4 điểm gốc.
+function spQPoints(q,level){
+  const base=SP_PTS[q.type]||10;
+  const f=Math.pow(0.5,spWrong);
+  if(q.type==="fillblank"&&level===1) return Math.floor(base*f*0.5);
+  return Math.floor(base*f);
+}
+// Hiện lời nhắc làm lại ngay dưới câu hỏi (không qua màn phản hồi).
+function spRetryMsg(html){ const el=document.getElementById("spRetryMsg"); if(el) el.innerHTML=html; }
 /* ============ 🏠 TỰ LUYỆN Ở NHÀ ============
    Tên HS nhập tự do, tự động viết hoa chữ cái đầu mỗi từ.
    HS ghi lớp (VD: 5/4) → chỉ thấy bộ đề đúng khối của mình. */
@@ -3682,13 +3748,17 @@ function spStart(setId){
   spQs=[...s.questions];
   for(let i=spQs.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); const t=spQs[i]; spQs[i]=spQs[j]; spQs[j]=t; } // đảo thứ tự câu
   spIdx=0; spCorrect=0; spHalf=0; spScore=0; spStreak=0; spBonus=0; spActive=true;
+  spWrong=0; spFirstTry=0; spQScore=0;
+  spQMax=spQs.reduce((a,q)=>a+(SP_PTS[q.type]||10),0); // tổng điểm tối đa của bộ đề (mốc tính tỉ lệ Giấy khen)
+  spMatchLock=null; spReoMarks=null; spTTLock=null; spTTWrong=null; spWrongOpts=new Set();
   if(typeof HonorMusic!=="undefined") HonorMusic.stop(); // rời màn vinh danh thì dừng nhạc vinh danh
-  spStage=0; spStageStartCorrect=0; spStars=[]; spStageBonus=0; // chơi lại: đảo lại thứ tự câu (đã đảo ở trên) + chặng về 1
+  spStage=0; spStageStartFirst=0; spStars=[]; spStageBonus=0; // chơi lại: đảo lại thứ tự câu (đã đảo ở trên) + chặng về 1
   SFX.join(); spShowQ();
 }
 function spShowQ(){
   const q=spQs[spIdx]; if(!q){ spResult(); return; }
   spQCur=q; myAnswer=null;
+  spWrong=0; spMatchLock=null; spReoMarks=null; spTTLock=null; spTTWrong=null; spWrongOpts=new Set(); // câu mới: làm lại từ đầu
   const letters=["A","B","C","D"];
   let body="";
   if(q.type==="truetable"){
@@ -3729,6 +3799,7 @@ function spShowQ(){
     <div class="note">🏠 Tự luyện • ${spStageHeadHtml()} • Câu ${spIdx+1}/${spQs.length} ${typeTag(q)} • Điểm: <b>${spScore}</b>${spStreak>=2?` • 🔥 Streak x${spStreak}`:""}</div>
     <div class="qtext">${esc(q.q)}</div>${qImg(q)}
     ${body}
+    <div class="spretry" id="spRetryMsg"></div>
     <br><button class="btn small" onclick="spQuit()">🏠 Dừng luyện</button>
   </div>`;
   if(isReoLike(q)) sRenderReorder();
@@ -3736,21 +3807,44 @@ function spShowQ(){
 }
 function spAnswerChoice(d){
   if(myAnswer!==null||!spActive) return;
+  if(spWrongOpts.has(d)) return; // đáp án này đã chọn sai rồi, không cho chọn lại
   const q=spQCur; const oi=(spOrd&&spOrd.length===q.options.length)?spOrd[d]:d; // d = vị trí hiển thị → oi = đáp án gốc
-  myAnswer={t:"sp-choice",pick:oi}; SFX.click();
-  document.querySelectorAll("#sopts .opt").forEach((el,j)=>{ el.classList.toggle("picked",j===d); el.style.pointerEvents="none"; });
-  const ok=oi===q.correct;
-  setTimeout(()=>spFeedback(ok, `Đáp án đúng: <b>${esc(q.options[q.correct])}</b>`, ok?SP_PTS[q.type]||10:0), 400);
+  SFX.click();
+  if(oi===q.correct){
+    myAnswer={t:"sp-choice",pick:oi};
+    document.querySelectorAll("#sopts .opt").forEach((el,j)=>{ el.classList.toggle("picked",j===d); el.style.pointerEvents="none"; });
+    setTimeout(()=>spFeedback(true, `Đáp án đúng: <b>${esc(q.options[q.correct])}</b>`, spQPoints(q,2)), 400);
+    return;
+  }
+  // Sai thì làm lại ngay trên câu hỏi: tô đỏ + khóa đáp án vừa sai, chưa qua câu.
+  spWrong++; spWrongOpts.add(d);
+  const el=document.querySelectorAll("#sopts .opt")[d];
+  if(el){ el.classList.add("wrong"); el.style.pointerEvents="none"; }
+  SFX.wrong();
+  spRetryMsg(`❌ Sai rồi, chọn lại nhé! Câu này còn tối đa <b>${spQPoints(q,2)}</b> điểm.`);
 }
 function spSubmitOrder(){
   if(myAnswer!==null||!spActive) return;
   const q=spQCur; let cc=0;
   sOrder.forEach((oi,pos)=>{ if(oi===pos) cc++; });
   const ok=cc===q.options.length;
-  myAnswer={t:"sp-reorder",cc};
-  const rightTxt=q.type==="matching"?`Cặp của em:<br><b>${matchResultHtml(q,sOrder)}</b>`:`Thứ tự đúng:<br><b>${q.options.map((o,i)=>`${i+1}. ${esc(o)}`).join("<br>")}</b>`;
-  spFeedback(ok, rightTxt+
-    (ok?"":`<br><span class="note">Em đúng ${cc}/${q.options.length} ${q.type==="matching"?"cặp":"vị trí"} — cố lên! 💪</span>`), ok?(SP_PTS[q.type]||20):0);
+  if(ok){
+    myAnswer={t:"sp-reorder",cc};
+    const rightTxt=q.type==="matching"?`Cặp của em:<br><b>${matchResultHtml(q,sOrder)}</b>`:`Thứ tự đúng:<br><b>${q.options.map((o,i)=>`${i+1}. ${esc(o)}`).join("<br>")}</b>`;
+    spFeedback(true, rightTxt, spQPoints(q,2));
+    return;
+  }
+  // Sai thì làm lại: giữ cặp/vị trí đúng (matching khóa luôn cặp đúng), chỉ sửa phần sai.
+  spWrong++;
+  spReoMarks=sOrder.map((oi,pos)=>oi===pos);
+  if(q.type==="matching"){
+    if(!spMatchLock) spMatchLock=sOrder.map((oi,pos)=>oi===pos);
+    else sOrder.forEach((oi,pos)=>{ if(oi===pos) spMatchLock[pos]=true; });
+  }
+  sRenderReorder();
+  const unit=q.type==="matching"?"cặp":"vị trí";
+  spRetryMsg(`😅 Còn <b>${q.options.length-cc}/${q.options.length}</b> ${unit} chưa đúng — ${q.type==="matching"?"các cặp đúng đã khóa lại 🔒, em ghép lại các cặp sai":"em xếp lại"} nhé! Câu này còn tối đa <b>${spQPoints(q,2)}</b> điểm.`);
+  SFX.wrong();
 }
 function spSubmitTT(){
   if(myAnswer!==null||!spActive) return;
@@ -3758,34 +3852,59 @@ function spSubmitTT(){
   if(!ttPicks.every(p=>p==="Đúng"||p==="Sai")){ alert("Em tick đủ các nhận định đã nhé!"); return; }
   const cc=ttCount(q,ttPicks);
   const ok=cc===q.statements.length;
-  myAnswer={t:"sp-tt",cc};
-  const rightTxt=`Lựa chọn của em:<br><b>${ttResultHtml(q,ttPicks)}</b>`;
-  spFeedback(ok, rightTxt+(ok?"":`<br><span class="note">Em đúng ${cc}/${q.statements.length} nhận định — cố lên! 💪</span>`), ok?(SP_PTS.truetable||20):0);
+  if(ok){
+    myAnswer={t:"sp-tt",cc};
+    const rightTxt=`Lựa chọn của em:<br><b>${ttResultHtml(q,ttPicks)}</b>`;
+    spFeedback(true, rightTxt, spQPoints(q,2));
+    return;
+  }
+  // Sai thì làm lại: hàng đúng khóa lại, hàng sai bỏ tick để tick lại.
+  spWrong++;
+  if(!spTTLock) spTTLock=q.statements.map(()=>false);
+  if(!spTTWrong) spTTWrong=q.statements.map(()=>false);
+  q.statements.forEach((s,i)=>{
+    if(ttPicks[i]===q.options[i]){ spTTLock[i]=true; spTTWrong[i]=false; }
+    else { spTTWrong[i]=true; ttPicks[i]=null; }
+  });
+  const box=document.getElementById("ttbox");
+  if(box) box.innerHTML=ttTableHtml(q,ttPicks,true);
+  const done=document.getElementById("ttDone"); if(done) done.disabled=true;
+  spRetryMsg(`😅 Còn <b>${q.statements.length-cc}/${q.statements.length}</b> nhận định chưa đúng — các hàng đúng đã khóa lại ✓, em tick lại các hàng sai ✗ nhé! Câu này còn tối đa <b>${spQPoints(q,2)}</b> điểm.`);
+  SFX.wrong();
 }
 function spSubmitBlank(){
   if(myAnswer!==null||!spActive) return;
   const q=spQCur, el=document.getElementById("blankIn"), val=el?el.value:"";
   if(!val.trim()){ alert("Em điền đáp án đã nhé!"); return; }
   const sc=blankScore(q,val);
-  const ok=sc.level>=1;
-  myAnswer={t:"sp-blank",ok,level:sc.level};
-  const pts=sc.level===2?SP_PTS.fillblank:(sc.level===1?Math.floor(SP_PTS.fillblank/2):0);
-  spFeedback(ok, blankResultHtml(q,val,sc.level), pts);
+  if(sc.level===0){
+    // Sai thì gõ lại ngay trên ô nhập, chưa qua câu.
+    spWrong++;
+    spRetryMsg(`😅 Chưa đúng, gõ lại nhé! Câu này còn tối đa <b>${spQPoints(q,2)}</b> điểm.`);
+    SFX.wrong();
+    return;
+  }
+  myAnswer={t:"sp-blank",ok:true,level:sc.level};
+  spFeedback(true, blankResultHtml(q,val,sc.level), spQPoints(q,sc.level));
 }
 function spFeedback(ok, rightHtml, pts){
   const q=spQCur;
-  const blLvl=(q.type==="fillblank"&&myAnswer&&myAnswer.level!=null)?myAnswer.level:(ok?2:0);
-  if(ok){ spCorrect++; if(blLvl===1) spHalf++; spStreak++; spScore+=pts; SFX.correct(); boom(innerWidth/2,innerHeight/3,50); }
-  else { spStreak=0; SFX.wrong(); }
-  const needSpin=ok&&spStreak%SPIN_EVERY===0; // cứ 3 câu đúng liên tiếp → 1 lượt quay
+  const blLvl=(q.type==="fillblank"&&myAnswer&&myAnswer.level!=null)?myAnswer.level:2;
+  // Tự luyện mới: chỉ gọi khi đã đúng hết (sai thì làm lại ngay trên câu hỏi, không qua màn này) — ok luôn true.
+  // Streak = số câu đúng NGAY LẦN ĐẦU liên tiếp (câu nào phải làm lại thì streak về 0).
+  const firstTry=spWrong===0;
+  spCorrect++; if(firstTry) spFirstTry++; if(blLvl===1) spHalf++;
+  if(firstTry) spStreak++; else spStreak=0;
+  spScore+=pts; spQScore+=pts; SFX.correct(); boom(innerWidth/2,innerHeight/3,50);
+  const needSpin=firstTry&&spStreak>0&&spStreak%SPIN_EVERY===0; // cứ 3 câu đúng ngay lần đầu liên tiếp → 1 lượt quay
   app.innerHTML=`<div class="card">
     <h2>${blLvl===2?"🎉 Đúng rồi!":blLvl===1?"🟡 Đúng ý!":"😅 Chưa đúng"}</h2>
-    ${ok&&pts?`<p class="sub">+${pts} điểm</p>`:""}
+    ${pts?`<p class="sub">+${pts} điểm</p>`:""}
     <div class="qtext" style="font-size:1.25rem">${rightHtml}</div>
     ${qImg(q)}
     ${q.explain?`<div class="explain">💡 ${esc(q.explain)}</div>`:""}
     ${needSpin?spSpinPanelHtml():`<button class="btn big green" onclick="spNext()">Câu tiếp theo →</button>`}
-    <p class="sub">Điểm của em: <b>${spScore}</b> • Đúng <b>${spCorrect}/${spIdx+1}</b> • 🔥 Streak: <b>${spStreak}</b></p>
+    <p class="sub">Điểm của em: <b>${spScore}</b> • Đúng ngay lần đầu <b>${spFirstTry}/${spIdx+1}</b> • 🔥 Streak: <b>${spStreak}</b></p>
   </div>`;
   if(needSpin){ const wcv=document.getElementById("wheelCv"); if(wcv) drawWheel(wcv,0); }
 }
@@ -3810,6 +3929,7 @@ function spSpinDone(prize){
     <button class="btn big green" onclick="spNext()">Câu tiếp theo →</button>`;
 }
 function spNext(){
+  if(spActive&&myAnswer===null&&spIdx<spQs.length) return; // chưa làm xong câu hiện tại thì không qua câu (tránh bỏ qua câu khi đang làm lại)
   spIdx++;
   if(spIdx>=spQs.length){ spResult(); return; } // hết tất cả các chặng mới tới màn vinh danh
   if(spIdx%STAGE_SIZE===0){ spStageDone(); return; } // xong 1 chặng (trừ chặng cuối): màn nghỉ giữa chặng
@@ -3822,10 +3942,10 @@ function spStageDone(){
   SFX.fanfare(); boom(innerWidth/2,innerHeight/3,40);
   app.innerHTML=`<div class="card"><div style="font-size:3.5rem">${spStageStarsHtml(st.stars)}</div>
     <h2>Chặng ${spStage}/${n} hoàn thành! 🎉</h2>
-    <p style="font-size:1.3rem">Em đúng <b>${st.cc}/${st.len}</b> câu trong chặng này</p>
+    <p style="font-size:1.3rem">Em đúng ngay lần đầu <b>${st.cc}/${st.len}</b> câu trong chặng này</p>
     <p style="font-size:1.3rem">⭐ ${spStars.reduce((a,b)=>a+b,0)}/${n*3} sao • Điểm thưởng chặng: <b>+${st.bonus} điểm</b></p>
     <p class="sub">${spStagePraise(st.stars)}</p>
-    <p class="sub">Tổng điểm của em: <b>${spScore}</b> • Đúng <b>${spCorrect}/${spIdx}</b> câu</p>
+    <p class="sub">Tổng điểm của em: <b>${spScore}</b> • Đúng ngay lần đầu <b>${spFirstTry}/${spIdx}</b> câu</p>
     <p class="note">${spStageHeadHtml()} — nghỉ một chút rồi chơi tiếp nhé!</p>
     <button class="btn big green" onclick="spShowQ()">▶ Chơi tiếp chặng sau</button>
     <br><button class="btn small" onclick="spQuit()">🏠 Dừng luyện</button>
@@ -3887,10 +4007,10 @@ function drawCertCanvas(){
   c.fillStyle="#1f2937"; c.font="24px "+SERIF;
   c.fillText("Lớp "+(spClass||"______"),500,420);
   // dòng khen (tự ngắt dòng)
-  const total=spQs.length, full=spCorrect-spHalf, ratio=total?((full+0.5*spHalf)/total):0, pct=Math.round(ratio*100);
+  const ratio=spQMax?(spQScore/spQMax):0, pct=Math.round(ratio*100); // tỉ lệ điểm thực tế (điểm câu đã đạt / tối đa) — sai rồi làm lại vẫn mất điểm
   const n=spStageCount(), totalStars=spStars.reduce((a,b)=>a+b,0), maxStars=n*3;
   const body1="Đã hoàn thành xuất sắc bộ đề “"+spSetName+"”";
-  const body2="Đạt "+pct+"%  •  "+full+" câu đúng hoàn toàn"+(spHalf?" + "+spHalf+" câu đúng ý":"")+" / "+total+" câu  •  "+totalStars+"/"+maxStars+" sao";
+  const body2="Đạt "+pct+"%  •  "+spQScore+"/"+spQMax+" điểm  •  "+totalStars+"/"+maxStars+" sao";
   c.fillStyle="#333333"; c.font="24px "+SERIF;
   let y=462;
   certWrap(c,body1,860).forEach(ln=>{ c.fillText(ln,500,y); y+=32; });
@@ -3922,8 +4042,7 @@ function spResult(){
   spActive=false; spQCur=null;
   spCloseStage(); // chốt chặng cuối (cộng thưởng chặng cuối, ghi sao) — chặng giữa đã chốt ở spStageDone
   const total=spQs.length;
-  const full=spCorrect-spHalf; // đúng hoàn toàn (đã trừ câu Điền từ "đúng ý" nửa điểm)
-  const ratio=total?((full+0.5*spHalf)/total):0; // tỉ lệ đạt — đúng công thức thang điểm Kiểm tra
+  const ratio=spQMax?(spQScore/spQMax):0; // tỉ lệ điểm thực tế (điểm câu đã đạt / tối đa) — sai nhiều thì dưới 90%, không được cấp giấy
   const pct=Math.round(ratio*100);
   const gotCert=ratio>=0.9; // chỉ cấp Giấy khen khi đạt từ 90% trở lên
   const n=spStageCount(), totalStars=spStars.reduce((a,b)=>a+b,0), maxStars=n*3;
@@ -3940,7 +4059,7 @@ function spResult(){
     <p class="cert-to">Khen tặng em</p>
     <div class="cert-name">${esc(spName)||"____________"}</div>
     <p class="cert-class">Lớp <b>${esc(spClass)||"______"}</b></p>
-    <p class="cert-body">Đã hoàn thành <b>xuất sắc</b> bộ đề <b>${esc(spSetName)}</b><br>Đạt <b>${pct}%</b> (${full} câu đúng hoàn toàn${spHalf?` + ${spHalf} câu đúng ý`:""} / ${total} câu) • <b>${totalStars}/${maxStars} sao</b></p>
+    <p class="cert-body">Đã hoàn thành <b>xuất sắc</b> bộ đề <b>${esc(spSetName)}</b><br>Đạt <b>${pct}%</b> (${spQScore}/${spQMax} điểm) • <b>${totalStars}/${maxStars} sao</b></p>
     <div class="cert-foot">
       <div class="cert-date">Ngày ${today}<br><span class="note">Trường Tiểu học Gò Công Tây</span></div>
       <div class="cert-sign"><span class="cert-sign-name">Trương Nguyễn Nhật Phong</span><br><span class="note">Giáo viên</span></div>
@@ -3951,7 +4070,7 @@ function spResult(){
     <h2>${esc(spName)} <span class="pcls">${esc(spClass)}</span> — Hoàn thành! 🎉</h2>
     <p class="sub">📚 Bộ đề: <b>${esc(spSetName)}</b></p>
     <p style="font-size:1.6rem">⭐ ${totalStars}/${maxStars} sao</p>
-    <p style="font-size:1.3rem">Đúng hoàn toàn <b>${full}/${total}</b> câu${spHalf?` • 🟡 Đúng ý <b>${spHalf}</b> câu`:""} • Tỉ lệ đạt <b>${pct}%</b> • Sao từng chặng: ${spStars.map(s=>spStageStarsHtml(s)).join(" ")}</p>
+    <p style="font-size:1.3rem">Đúng ngay lần đầu <b>${spFirstTry}/${total}</b> câu${spHalf?` • 🟡 Đúng ý <b>${spHalf}</b> câu`:""} • Tỉ lệ đạt <b>${pct}%</b> (điểm ${spQScore}/${spQMax}) • Sao từng chặng: ${spStars.map(s=>spStageStarsHtml(s)).join(" ")}</p>
     <p style="font-size:1.3rem">Tổng điểm: <b>${spScore}</b> <span class="note">(gồm +${spBonus} điểm vòng quay + ${spStageBonus} điểm thưởng chặng)</span></p>
     ${certHtml}${lowHtml}
     ${gotCert?`<button class="btn big green" onclick="certDownloadPNG()">⬇ Tải giấy khen (PNG)</button>
