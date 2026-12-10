@@ -366,7 +366,7 @@ const CONFIG = {
   SUPABASE_URL: "https://qxoovkdkjbdkzolzpzio.supabase.co",
   SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF4b292a2RramJka3pvbHpwemlvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE5MDUwMTgsImV4cCI6MjEwNzQ4MTAxOH0.IulJ8n9v4L4STSN0h6A77jQY7xpvHH1AnXTVGTQ69Ac",
 };
-const BUILD_ID="tuluyen-retry-20261210";
+const BUILD_ID="ten-thoigian-20261210";
 const SHEET_LOG_URL="https://script.google.com/macros/s/AKfycbzQEzXXgUk23oYVJxF28Bj6fYzrngn662NKhRWrjuxTvqooTtTZy7EZf6EPx5R54cZY/exec";
 /* Tự kiểm tra phiên bản: máy nào còn giữ bản cũ trong bộ nhớ đệm (máy dùng chung ở trường hay dính)
    sẽ tự tải lại đúng 1 lần để nhận bản mới nhất */
@@ -778,7 +778,13 @@ function showFinaleForm(){
 }
 function savePlaqueForm(){
   SFX.click();
-  window._plaqueName=(document.getElementById("plaqueNameIn")||{}).value||"";
+  // Tên trên bia cũng phải họ tên đầy đủ (Phong chốt 10/12/2026); để trống thì giữ như cũ (hiện "Em học sinh")
+  const plaqueRaw=(document.getElementById("plaqueNameIn")||{}).value||"";
+  if(normStudentName(plaqueRaw)){
+    const vName=validStudentName(plaqueRaw);
+    if(!vName.ok){ alert("⚠️ "+vName.msg); return; }
+    window._plaqueName=vName.name;
+  } else window._plaqueName="";
   window._plaqueClass=(document.getElementById("plaqueClassIn")||{}).value||"";
   showFinaleTower();
 }
@@ -856,7 +862,7 @@ function bossWonFrom(all){ return bossQs.length>0&&bossHpAfter(all,bossQs.length
 function bossReset(){ bossQs=[]; bossHp=100; bossIdx=0; bossWon=false; bossPlayed=false; bossLocked=false; bossResults=[]; }
 async function ensureAnsAll(){
   if(roomAnsAll.length||!room) return;
-  try{ const r=await sb.from("answers").select("player_id,q_index,is_correct").eq("room_id",room.id); roomAnsAll=r.data||[]; }catch(e){}
+  try{ const r=await sb.from("answers").select("player_id,q_index,is_correct,created_at").eq("room_id",room.id); roomAnsAll=r.data||[]; }catch(e){}
 }
 function tWhoPicked(oi,kind){
   const q=qNow(); if(!q) return;
@@ -2056,7 +2062,7 @@ async function tLock(){
   if(!ans||!ans.length){ await new Promise(r=>setTimeout(r,3000)); // chua co dap an nao: doi them 1 luot roi doc lai
     const r2=await sb.from("answers").select("*").eq("room_id",room.id).eq("q_index",idx); ans=r2.data||[]; }
   answers=ans||[];
-  try{ const r=await sb.from("answers").select("player_id,q_index,is_correct").eq("room_id",room.id); roomAnsAll=r.data||[]; }catch(e){}
+  try{ const r=await sb.from("answers").select("player_id,q_index,is_correct,created_at").eq("room_id",room.id); roomAnsAll=r.data||[]; }catch(e){}
   const pmap={}; players.forEach(p=>pmap[p.id]=p);
   streakMap={};
   for(const p of players) streakMap[p.id]=streakOf(roomAnsAll.filter(x=>x.player_id===p.id),idx);
@@ -2166,12 +2172,27 @@ async function tShowReveal(){
       }
     }).subscribe();
 }
+/* Thời gian làm bài (Phong chốt 10/12/2026): tính từ bản ghi answers đã lưu (created_at) — bắt đầu = đáp án đầu tiên, xong = đáp án cuối cùng. HS chưa trả lời câu nào thì không có thời gian (hiện "—"). */
+function playTimeOf(pid, ans){
+  const t=(ans||[]).filter(a=>a.player_id===pid&&a.created_at).map(a=>new Date(a.created_at).getTime()).sort((x,y)=>x-y);
+  if(!t.length) return null;
+  return {start:t[0], end:t[t.length-1], dur:Math.max(0,t[t.length-1]-t[0])};
+}
+function fmtVNTime(ts){
+  try{ return new Intl.DateTimeFormat("vi-VN",{timeZone:"Asia/Ho_Chi_Minh",hour:"2-digit",minute:"2-digit",day:"2-digit",month:"2-digit",year:"numeric"}).format(new Date(ts)); }
+  catch(e){ return new Date(ts).toLocaleString("vi-VN"); }
+}
+function fmtPlayDur(ms){
+  const s=Math.floor(ms/1000), m=Math.floor(s/60);
+  if(m>=60){ const h=Math.floor(m/60); return h+" giờ "+String(m%60).padStart(2,"0")+" phút"; }
+  return m+" phút "+String(s%60).padStart(2,"0")+" giây";
+}
 function scoreTable(){
   const s=[...players].sort((a,b)=>b.score-a.score);
   if(!s.length) return `<p class="note">Chưa có học sinh.</p>`;
   const N=room?room.question_set.length:0;
-  return `<table class="score">${s.map((p,i)=>{ const st=streakMap[p.id]||0;
-    return `<tr><td>${i+1}</td><td style="text-align:left"><b>${esc(p.name)}</b>${pcls(p)}${st>=2?` <span class="streak">🔥x${st}</span>`:""}</td><td><b>${p.score}</b> đ</td><td>🪙 ${coinsFor(p.id,roomAnsAll,N,bossWon)}</td></tr>`; }).join("")}</table>`;
+  return `<table class="score"><tr><th>#</th><th style="text-align:left">Học sinh</th><th>Điểm</th><th>Xu</th><th>Lúc làm</th><th>Thời gian làm</th></tr>${s.map((p,i)=>{ const st=streakMap[p.id]||0; const pt=playTimeOf(p.id,roomAnsAll);
+    return `<tr><td>${i+1}</td><td style="text-align:left"><b>${esc(p.name)}</b>${pcls(p)}${st>=2?` <span class="streak">🔥x${st}</span>`:""}</td><td><b>${p.score}</b> đ</td><td>🪙 ${coinsFor(p.id,roomAnsAll,N,bossWon)}</td><td>${pt?fmtVNTime(pt.start):"—"}</td><td>${pt?fmtPlayDur(pt.dur):"—"}</td></tr>`; }).join("")}</table>`;
 }
 function toggleScoreboard(){
   const w=document.getElementById("scoreWrap");
@@ -2426,8 +2447,8 @@ async function tAutoResults(){
     <h3>🔟 Top 10</h3>
     <table class="score">${s.slice(0,10).map((p,i)=>`<tr><td>${i+1}</td><td style="text-align:left"><b>${esc(p.name)}</b>${pcls(p)}</td><td><b>${(p.score/100).toFixed(1)}</b>/10</td><td>${nCorrect(p.id)}/${N} đúng</td><td>🪙 ${coinsFor(p.id,autoAns,N,bossWon)}</td></tr>`).join("")||'<tr><td colspan="5" class="note">Chưa có học sinh.</td></tr>'}</table>
     <h3>📊 Thống kê cả lớp</h3>
-    <table class="score"><tr><th>#</th><th style="text-align:left">Tên</th><th>Điểm</th><th>Đúng</th><th>Sai</th><th>Tỉ lệ</th><th>Xu</th></tr>
-    ${s.map((p,i)=>{ const c=nCorrect(p.id); return `<tr><td>${i+1}</td><td style="text-align:left">${esc(p.name)}${pcls(p)}</td><td><b>${(p.score/100).toFixed(1)}</b></td><td>${c}</td><td>${N-c}</td><td>${N?Math.round(c/N*100):0}%</td><td>🪙 ${coinsFor(p.id,autoAns,N,bossWon)}</td></tr>`; }).join("")}</table>
+    <table class="score"><tr><th>#</th><th style="text-align:left">Tên</th><th>Điểm</th><th>Đúng</th><th>Sai</th><th>Tỉ lệ</th><th>Xu</th><th>Lúc làm</th><th>Thời gian làm</th></tr>
+    ${s.map((p,i)=>{ const c=nCorrect(p.id); const pt=playTimeOf(p.id,autoAns); return `<tr><td>${i+1}</td><td style="text-align:left">${esc(p.name)}${pcls(p)}</td><td><b>${(p.score/100).toFixed(1)}</b></td><td>${c}</td><td>${N-c}</td><td>${N?Math.round(c/N*100):0}%</td><td>🪙 ${coinsFor(p.id,autoAns,N,bossWon)}</td><td>${pt?fmtVNTime(pt.start):"—"}</td><td>${pt?fmtPlayDur(pt.dur):"—"}</td></tr>`; }).join("")}</table>
     <button class="btn big green" onclick="tExportExcel()">📥 Xuất Excel</button><br>
     <button class="btn big" onclick="showTeacher()">🏠 Về trang giáo viên</button>
   </div>`;
@@ -2441,9 +2462,9 @@ async function tExportExcel(){
   const ansBy={}; autoAns.forEach(a=>{ (ansBy[a.player_id]=ansBy[a.player_id]||{})[a.q_index]=a; });
   const corr=id=>{ const m=ansBy[id]||{}; let c=0; for(let qi=0;qi<N;qi++) if(m[qi]&&m[qi].is_correct) c++; return c; };
   const s=[...players].sort((a,b)=> isExam ? (corr(b.id)-corr(a.id)) : (b.score-a.score));
-  const head1=["STT","Họ tên","Lớp",(isExam||isAuto)?"Điểm số /10":"Điểm số","Số câu đúng","Số câu sai","Tỉ lệ đúng (%)","Xếp hạng"];
-  const rows1=s.map((p,i)=>{ const c=corr(p.id);
-    return [i+1,p.name,p.class_name||"",isExam?(c*10/N).toFixed(1):(isAuto?(p.score/100).toFixed(1):p.score),c,N-c,N?Math.round(c/N*100):0,i+1]; });
+  const head1=["STT","Họ tên","Lớp",(isExam||isAuto)?"Điểm số /10":"Điểm số","Số câu đúng","Số câu sai","Tỉ lệ đúng (%)","Xếp hạng","Lúc làm","Thời gian làm"];
+  const rows1=s.map((p,i)=>{ const c=corr(p.id); const pt=playTimeOf(p.id,autoAns);
+    return [i+1,p.name,p.class_name||"",isExam?(c*10/N).toFixed(1):(isAuto?(p.score/100).toFixed(1):p.score),c,N-c,N?Math.round(c/N*100):0,i+1,pt?fmtVNTime(pt.start):"—",pt?fmtPlayDur(pt.dur):"—"]; });
   const head2=["Họ tên","Lớp","Điểm số",...qs.map((q,qi)=>`Câu ${qi+1}`)];
   const rows2=s.map(p=>{ const m=ansBy[p.id]||{}; const sc=isExam?(corr(p.id)*10/N).toFixed(1):(isAuto?(p.score/100).toFixed(1):p.score);
     const cells=qs.map((q,qi)=>{ const a=m[qi]; if(!a) return "—";
@@ -2551,8 +2572,8 @@ async function tExamResults(){
     <h3>🔟 Top 10</h3>
     <table class="score">${s.slice(0,10).map((p,i)=>`<tr><td>${i+1}</td><td style="text-align:left"><b>${esc(p.name)}</b>${pcls(p)}${p.exam_done?"":" <span class='note'>(chưa nộp)</span>"}</td><td><b>${score10(p)}/10</b></td><td>${nCorrect(p.id)}/${N} đúng</td></tr>`).join("")||'<tr><td colspan="4" class="note">Chưa có học sinh.</td></tr>'}</table>
     <h3>📊 Thống kê cả lớp</h3>
-    <table class="score"><tr><th>#</th><th style="text-align:left">Tên</th><th>Điểm /10</th><th>Đúng</th><th>Sai</th><th>Tỉ lệ</th><th>Nộp bài</th></tr>
-    ${s.map((p,i)=>{ const c=nCorrect(p.id); return `<tr><td>${i+1}</td><td style="text-align:left">${esc(p.name)}${pcls(p)}</td><td><b>${score10(p)}</b></td><td>${c}</td><td>${N-c}</td><td>${N?Math.round(c/N*100):0}%</td><td>${p.exam_done?"✅":"—"}</td></tr>`; }).join("")}</table>
+    <table class="score"><tr><th>#</th><th style="text-align:left">Tên</th><th>Điểm /10</th><th>Đúng</th><th>Sai</th><th>Tỉ lệ</th><th>Nộp bài</th><th>Lúc làm</th><th>Thời gian làm</th></tr>
+    ${s.map((p,i)=>{ const c=nCorrect(p.id); const pt=playTimeOf(p.id,examAns); return `<tr><td>${i+1}</td><td style="text-align:left">${esc(p.name)}${pcls(p)}</td><td><b>${score10(p)}</b></td><td>${c}</td><td>${N-c}</td><td>${N?Math.round(c/N*100):0}%</td><td>${p.exam_done?"✅":"—"}</td><td>${pt?fmtVNTime(pt.start):"—"}</td><td>${pt?fmtPlayDur(pt.dur):"—"}</td></tr>`; }).join("")}</table>
     <button class="btn big green" onclick="tExportExcel()">📥 Xuất Excel</button><br>
     <button class="btn big" onclick="showTeacher()">🏠 Về trang giáo viên</button>
   </div>`;
@@ -2562,6 +2583,17 @@ async function tExamResults(){
 <script>
 /* ================= HỌC SINH ================= */
 let sCur=-1;
+/* Luật tên HS (Phong chốt 10/12/2026): họ tên đầy đủ, chỉ chữ cái tiếng Việt (có dấu/không dấu) + khoảng trắng — chặn tên viết tắt, tên 1 từ, số, ký tự đặc biệt, emoji. */
+function normStudentName(raw){ return String(raw||"").replace(/\s+/g," ").trim(); }
+function validStudentName(raw){
+  const name=normStudentName(raw);
+  if(!name) return {ok:false,msg:"Em nhập họ tên đầy đủ nhé, ví dụ: Nguyễn Văn An (gõ có dấu hoặc không dấu đều được)."};
+  if(!/^[\p{L} ]+$/u.test(name)) return {ok:false,msg:"Tên chỉ gồm chữ cái tiếng Việt và khoảng trắng — không ghi số, ký tự đặc biệt hay emoji. Ví dụ: Nguyễn Văn An."};
+  const words=name.split(" ");
+  if(words.length<2) return {ok:false,msg:"Nhập họ tên đầy đủ (ít nhất 2 từ), ví dụ: Nguyễn Văn An."};
+  if(words.some(w=>w.length<2)) return {ok:false,msg:"Không viết tắt tên — ghi đầy đủ họ tên, ví dụ: Nguyễn Văn An (không ghi N V A)."};
+  return {ok:true,name};
+}
 function showStudentJoin(){
   sbInit(); mode="student"; unsubAll(); clearRoomBg();
   app.innerHTML=`<div class="card"><h2>🎒 Học sinh vào phòng</h2>
@@ -2570,7 +2602,7 @@ function showStudentJoin(){
     <input type="text" id="jClassIn" placeholder="Lớp của em (VD: 4/2)..." maxlength="10">
     <br><button class="btn big orange" onclick="sJoin()">🚀 Vào phòng</button>
     <p id="jErr" style="display:none;background:#ffe1e1;border:3px solid #d63c3c;color:#8f1d1d;font-weight:800;border-radius:14px;padding:12px 14px;max-width:420px;margin:10px auto"></p>
-    <p class="note">Hỏi thầy mã PIN đang hiện trên màn hình lớp nhé!<br>✍️ Ghi <b>tên của em</b> (ghi sao cũng được) và <b>lớp của em</b> (VD: 4/2) — vào muộn vẫn chơi được ở câu hiện tại.</p></div>`;
+    <p class="note">Hỏi thầy mã PIN đang hiện trên màn hình lớp nhé!<br>✍️ Ghi <b>họ tên đầy đủ của em</b> (VD: Nguyễn Văn An — gõ có dấu hoặc không dấu đều được) và <b>lớp của em</b> (VD: 4/2) — vào muộn vẫn chơi được ở câu hiện tại.</p></div>`;
 }
 /* Huy hiệu lớp cạnh tên học sinh, ví dụ: An <span>4/3</span> */
 function pcls(p){ return p&&p.class_name?` <span class="pcls">${esc(p.class_name)}</span>`:""; }
@@ -2578,9 +2610,10 @@ function jErr(msg){ const e=document.getElementById("jErr"); if(e){ e.textConten
 async function sJoin(){
   const pin=document.getElementById("jPin").value.trim();
   if(pin.length<4){ jErr("Em nhập mã PIN nhé!"); return; }
-  // Tên HS nhập tự do: chỉ cần không rỗng, tối đa 50 ký tự, giữ nguyên như đã nhập
-  const name=document.getElementById("jName").value.replace(/\s+/g," ").trim().slice(0,50);
-  if(!name){ jErr("Em nhập tên nhé!"); return; }
+  // Tên HS phải họ tên đầy đủ, chỉ chữ cái tiếng Việt (Phong chốt 10/12/2026)
+  const vName=validStudentName(document.getElementById("jName").value);
+  if(!vName.ok){ jErr(vName.msg); return; }
+  const name=vName.name.slice(0,50);
   // Lớp HS ghi tay (VD: 4/2) — phải có số khối 1-12
   const rawClass=(document.getElementById("jClassIn").value||"").trim().slice(0,10);
   const mCls=rawClass.match(/(\d{1,2})/);
@@ -3627,7 +3660,7 @@ async function sExamPodium(){
    HS tự chọn bộ đề, làm từng câu, biết đúng/sai ngay.
    Không cần GV, không cần đăng nhập, không lưu kết quả lên server. */
 let spName="", spClass="", spGrade=0, spSetId=null, spSetName="", spQs=[], spIdx=0, spCorrect=0, spHalf=0, spScore=0, spStreak=0, spBonus=0; // spHalf = số câu Điền từ "đúng ý" (nửa điểm)
-let spWrong=0, spFirstTry=0, spQScore=0, spQMax=0; // làm lại (10/12): số lần sai ở câu hiện tại; số câu đúng ngay lần đầu; điểm câu đã đạt/tối đa (không gồm thưởng quay/thưởng chặng)
+let spWrong=0, spFirstTry=0, spQScore=0, spQMax=0, spStartAt=0; // làm lại (10/12): số lần sai ở câu hiện tại; số câu đúng ngay lần đầu; điểm câu đã đạt/tối đa (không gồm thưởng quay/thưởng chặng); mốc bắt đầu lượt chơi (tính thời gian làm bài)
 let spMatchLock=null, spReoMarks=null, spTTLock=null, spTTWrong=null, spWrongOpts=new Set(); // trạng thái làm lại của câu hiện tại
 const STAGE_SIZE=6; // Tự luyện: mỗi chặng 6 câu (bộ 36 câu = 6 chặng; bộ ≤6 câu = 1 chặng)
 let spStage=0, spStageStartFirst=0, spStars=[], spStageBonus=0; // chặng hiện tại (0-based), số câu đúng ngay lần đầu lúc bắt đầu chặng, sao từng chặng đã xong, tổng điểm thưởng chặng
@@ -3677,7 +3710,7 @@ function spQPoints(q,level){
 // Hiện lời nhắc làm lại ngay dưới câu hỏi (không qua màn phản hồi).
 function spRetryMsg(html){ const el=document.getElementById("spRetryMsg"); if(el) el.innerHTML=html; }
 /* ============ 🏠 TỰ LUYỆN Ở NHÀ ============
-   Tên HS nhập tự do, tự động viết hoa chữ cái đầu mỗi từ.
+   Tên HS phải họ tên đầy đủ (validStudentName), tự động viết hoa chữ cái đầu mỗi từ.
    HS ghi lớp (VD: 5/4) → chỉ thấy bộ đề đúng khối của mình. */
 function spTitleCase(s){
   return s.replace(/\s+/g," ").trim().toLowerCase().split(" ").filter(Boolean)
@@ -3706,7 +3739,7 @@ function showSelfPractice(){
     <p id="spErr" style="display:none;background:#ffe1e1;border:3px solid #d63c3c;color:#8f1d1d;font-weight:800;border-radius:14px;padding:12px 14px;max-width:420px;margin:10px auto"></p>
     <br><button class="btn big green" onclick="SFX.click();spListSets()">Tiếp tục →</button>
     <br><button class="btn small" onclick="showHome()">← Về trang chủ</button>
-    <p class="note">✍️ Ghi <b>tên của em</b> (tên gì cũng được) và <b>lớp của em</b> (VD: 5/4) — em sẽ chỉ thấy đề của khối mình nhé!</p>
+    <p class="note">✍️ Ghi <b>họ tên đầy đủ của em</b> (VD: Nguyễn Văn An — gõ có dấu hoặc không dấu đều được) và <b>lớp của em</b> (VD: 5/4) — em sẽ chỉ thấy đề của khối mình nhé!</p>
   </div>`;
   const inp=document.getElementById("spNameIn");
   if(inp) inp.addEventListener("keydown",e=>{ if(e.key==="Enter") spListSets(); });
@@ -3717,9 +3750,11 @@ function spErr(msg){ const e=document.getElementById("spErr"); if(e){ e.textCont
 function spListSets(){
   const inp=document.getElementById("spNameIn");
   const rawName=inp?(inp.value||""):"";
-  // Tên nhập tự do, tự động viết hoa chữ cái đầu mỗi từ
-  spName=spTitleCase(rawName).slice(0,50);
-  if(!spName){ spErr("Em nhập tên nhé!"); return; }
+  // Tên HS phải họ tên đầy đủ, chỉ chữ cái tiếng Việt (Phong chốt 10/12/2026)
+  const vName=validStudentName(rawName);
+  if(!vName.ok){ spErr(vName.msg); return; }
+  // Tên hợp lệ, tự động viết hoa chữ cái đầu mỗi từ
+  spName=spTitleCase(vName.name).slice(0,50);
   const cin=document.getElementById("spClassIn");
   const rawClass=cin?(cin.value||""):"";
   const grade=spParseGrade(rawClass);
@@ -3748,7 +3783,7 @@ function spStart(setId){
   spQs=[...s.questions];
   for(let i=spQs.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); const t=spQs[i]; spQs[i]=spQs[j]; spQs[j]=t; } // đảo thứ tự câu
   spIdx=0; spCorrect=0; spHalf=0; spScore=0; spStreak=0; spBonus=0; spActive=true;
-  spWrong=0; spFirstTry=0; spQScore=0;
+  spWrong=0; spFirstTry=0; spQScore=0; spStartAt=Date.now(); // mốc bắt đầu lượt chơi — tính thời gian làm bài (không tính thời gian chờ ở sảnh)
   spQMax=spQs.reduce((a,q)=>a+(SP_PTS[q.type]||10),0); // tổng điểm tối đa của bộ đề (mốc tính tỉ lệ Giấy khen)
   spMatchLock=null; spReoMarks=null; spTTLock=null; spTTWrong=null; spWrongOpts=new Set();
   if(typeof HonorMusic!=="undefined") HonorMusic.stop(); // rời màn vinh danh thì dừng nhạc vinh danh
@@ -4048,6 +4083,7 @@ function spResult(){
   const n=spStageCount(), totalStars=spStars.reduce((a,b)=>a+b,0), maxStars=n*3;
   const medal=pct>=80?"🏆":pct>=50?"🎖️":"💪";
   const today=new Date().toLocaleDateString("vi-VN",{day:"2-digit",month:"2-digit",year:"numeric"});
+  const spDurMs=spStartAt?Math.max(0,Date.now()-spStartAt):0; // thời lượng làm bài: từ câu đầu tiên đến lúc xong
   const certHtml=gotCert?`<div class="cert" id="certBox">
     <span class="cert-corner" style="top:8px;left:12px">✦</span>
     <span class="cert-corner" style="top:8px;right:12px">✦</span>
@@ -4069,6 +4105,7 @@ function spResult(){
   app.innerHTML=`<div class="card"><div style="font-size:4rem">${medal}</div>
     <h2>${esc(spName)} <span class="pcls">${esc(spClass)}</span> — Hoàn thành! 🎉</h2>
     <p class="sub">📚 Bộ đề: <b>${esc(spSetName)}</b></p>
+    <p class="sub">🕐 Bắt đầu lúc <b>${spStartAt?fmtVNTime(spStartAt):"—"}</b> • ⏱️ Thời gian làm: <b>${fmtPlayDur(spDurMs)}</b></p>
     <p style="font-size:1.6rem">⭐ ${totalStars}/${maxStars} sao</p>
     <p style="font-size:1.3rem">Đúng ngay lần đầu <b>${spFirstTry}/${total}</b> câu${spHalf?` • 🟡 Đúng ý <b>${spHalf}</b> câu`:""} • Tỉ lệ đạt <b>${pct}%</b> (điểm ${spQScore}/${spQMax}) • Sao từng chặng: ${spStars.map(s=>spStageStarsHtml(s)).join(" ")}</p>
     <p style="font-size:1.3rem">Tổng điểm: <b>${spScore}</b> <span class="note">(gồm +${spBonus} điểm vòng quay + ${spStageBonus} điểm thưởng chặng)</span></p>
