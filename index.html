@@ -357,7 +357,7 @@ const CONFIG = {
   SUPABASE_URL: "https://qxoovkdkjbdkzolzpzio.supabase.co",
   SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF4b292a2RramJka3pvbHpwemlvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE5MDUwMTgsImV4cCI6MjEwNzQ4MTAxOH0.IulJ8n9v4L4STSN0h6A77jQY7xpvHH1AnXTVGTQ69Ac",
 };
-const BUILD_ID="tin2-hinh-20261215";
+const BUILD_ID="bo-kiem-tra-ten-20261215";
 const SHEET_LOG_URL="https://script.google.com/macros/s/AKfycbzQEzXXgUk23oYVJxF28Bj6fYzrngn662NKhRWrjuxTvqooTtTZy7EZf6EPx5R54cZY/exec";
 /* Tự kiểm tra phiên bản: máy nào còn giữ bản cũ trong bộ nhớ đệm (máy dùng chung ở trường hay dính)
    sẽ tự tải lại đúng 1 lần để nhận bản mới nhất */
@@ -761,7 +761,7 @@ function showFinaleForm(){
   app.innerHTML=`<div class="finalescene">
     <h1>✍️ Ghi tên lên Bia Vinh danh</h1>
     <p>Trước khi leo tháp, em kiểm tra lại tên và lớp của mình nhé — tên này sẽ hiện lên tấm bia ở đỉnh tháp.</p>
-    <input type="text" id="plaqueNameIn" placeholder="Họ và tên..." maxlength="50" value="${esc(pf.name)}">
+    <input type="text" id="plaqueNameIn" placeholder="Tên của em..." maxlength="50" value="${esc(pf.name)}">
     <input type="text" id="plaqueClassIn" placeholder="Lớp (VD: 5/4)..." maxlength="10" value="${esc(pf.cls)}">
     <button class="btn big green" onclick="savePlaqueForm()">✍️ Ghi tên lên bia</button>
     <button class="btn small" id="natureBtn" onclick="Nature.toggle()">🔊 Tắt tiếng thiên nhiên</button>
@@ -769,13 +769,9 @@ function showFinaleForm(){
 }
 function savePlaqueForm(){
   SFX.click();
-  // Tên trên bia cũng phải họ tên đầy đủ (Phong chốt 10/12/2026); để trống thì giữ như cũ (hiện "Em học sinh")
+  // Tên trên bia nhập sao cũng được (Phong bỏ quy tắc họ tên đầy đủ 15/12/2026); để trống thì giữ như cũ (hiện "Em học sinh")
   const plaqueRaw=(document.getElementById("plaqueNameIn")||{}).value||"";
-  if(normStudentName(plaqueRaw)){
-    const vName=validStudentName(plaqueRaw);
-    if(!vName.ok){ alert("⚠️ "+vName.msg); return; }
-    window._plaqueName=vName.name;
-  } else window._plaqueName="";
+  window._plaqueName=normStudentName(plaqueRaw).slice(0,50);
   window._plaqueClass=(document.getElementById("plaqueClassIn")||{}).value||"";
   showFinaleTower();
 }
@@ -2568,17 +2564,8 @@ async function tExamResults(){
 <script>
 /* ================= HỌC SINH ================= */
 let sCur=-1;
-/* Luật tên HS (Phong chốt 10/12/2026): họ tên đầy đủ, chỉ chữ cái tiếng Việt (có dấu/không dấu) + khoảng trắng — chặn tên viết tắt, tên 1 từ, số, ký tự đặc biệt, emoji. */
+/* Tên HS nhập sao cũng được (Phong bỏ quy tắc họ tên đầy đủ 15/12/2026) — chỉ nhắc khi để trống; vẫn chuẩn hoá khoảng trắng thừa khi lưu. */
 function normStudentName(raw){ return String(raw||"").replace(/\s+/g," ").trim(); }
-function validStudentName(raw){
-  const name=normStudentName(raw);
-  if(!name) return {ok:false,msg:"Em nhập họ tên đầy đủ nhé, ví dụ: Nguyễn Văn An (gõ có dấu hoặc không dấu đều được)."};
-  if(!/^[\p{L} ]+$/u.test(name)) return {ok:false,msg:"Tên chỉ gồm chữ cái tiếng Việt và khoảng trắng — không ghi số, ký tự đặc biệt hay emoji. Ví dụ: Nguyễn Văn An."};
-  const words=name.split(" ");
-  if(words.length<2) return {ok:false,msg:"Nhập họ tên đầy đủ (ít nhất 2 từ), ví dụ: Nguyễn Văn An."};
-  if(words.some(w=>w.length<2)) return {ok:false,msg:"Không viết tắt tên — ghi đầy đủ họ tên, ví dụ: Nguyễn Văn An (không ghi N V A)."};
-  return {ok:true,name};
-}
 function showStudentJoin(){
   sbInit(); mode="student"; unsubAll(); clearRoomBg();
   app.innerHTML=`<div class="card"><h2>🎒 Học sinh vào phòng</h2>
@@ -2587,7 +2574,7 @@ function showStudentJoin(){
     <input type="text" id="jClassIn" placeholder="Lớp của em (VD: 4/2)..." maxlength="10">
     <br><button class="btn big orange" onclick="sJoin()">🚀 Vào phòng</button>
     <p id="jErr" style="display:none;background:#ffe1e1;border:3px solid #d63c3c;color:#8f1d1d;font-weight:800;border-radius:14px;padding:12px 14px;max-width:420px;margin:10px auto"></p>
-    <p class="note">Hỏi thầy mã PIN đang hiện trên màn hình lớp nhé!<br>✍️ Ghi <b>họ tên đầy đủ của em</b> (VD: Nguyễn Văn An — gõ có dấu hoặc không dấu đều được) và <b>lớp của em</b> (VD: 4/2) — vào muộn vẫn chơi được ở câu hiện tại.</p></div>`;
+    <p class="note">Hỏi thầy mã PIN đang hiện trên màn hình lớp nhé!<br>✍️ Nhập <b>tên của em</b> và <b>lớp của em</b> (VD: 4/2) — vào muộn vẫn chơi được ở câu hiện tại.</p></div>`;
 }
 /* Huy hiệu lớp cạnh tên học sinh, ví dụ: An <span>4/3</span> */
 function pcls(p){ return p&&p.class_name?` <span class="pcls">${esc(p.class_name)}</span>`:""; }
@@ -2595,10 +2582,9 @@ function jErr(msg){ const e=document.getElementById("jErr"); if(e){ e.textConten
 async function sJoin(){
   const pin=document.getElementById("jPin").value.trim();
   if(pin.length<4){ jErr("Em nhập mã PIN nhé!"); return; }
-  // Tên HS phải họ tên đầy đủ, chỉ chữ cái tiếng Việt (Phong chốt 10/12/2026)
-  const vName=validStudentName(document.getElementById("jName").value);
-  if(!vName.ok){ jErr(vName.msg); return; }
-  const name=vName.name.slice(0,50);
+  // Tên HS nhập sao cũng được (Phong bỏ quy tắc họ tên đầy đủ 15/12/2026) — chỉ nhắc khi để trống
+  const name=normStudentName(document.getElementById("jName").value).slice(0,50);
+  if(!name){ jErr("Nhập tên của em nhé!"); return; }
   // Lớp HS ghi tay (VD: 4/2) — phải có số khối 1-12
   const rawClass=(document.getElementById("jClassIn").value||"").trim().slice(0,10);
   const mCls=rawClass.match(/(\d{1,2})/);
@@ -3649,7 +3635,7 @@ let spActive=false, spQCur=null; // spActive=true: sRenderReorder() và sDoSpin(
 let spOrd=[]; // thứ tự đáp án đã đảo của câu trắc nghiệm/Đúng-Sai đang làm (spShowQ xáo mỗi lượt)
 const SP_PTS={choice:10,truefalse:10,reorder:20,fillblank:15,matching:20,truetable:20}; // điểm mỗi câu đúng
 /* ============ 🏠 TỰ LUYỆN Ở NHÀ ============
-   Tên HS phải họ tên đầy đủ (validStudentName), tự động viết hoa chữ cái đầu mỗi từ.
+   Tên HS nhập sao cũng được (Phong bỏ quy tắc họ tên đầy đủ 15/12/2026), tự động viết hoa chữ cái đầu mỗi từ.
    HS ghi lớp (VD: 5/4) → chỉ thấy bộ đề đúng khối của mình. */
 function spTitleCase(s){
   return s.replace(/\s+/g," ").trim().toLowerCase().split(" ").filter(Boolean)
@@ -3673,12 +3659,12 @@ function showSelfPractice(){
   app.innerHTML=`<div class="card">
     <h2>🏠 Tự luyện ở nhà</h2>
     <p class="sub">Tự chọn bộ đề mình thích, làm từng câu, biết đúng/sai ngay.<br>Đúng <b>3 câu liên tiếp</b> được quay <b>🎡 vòng quay may mắn</b>!</p>
-    <input type="text" id="spNameIn" placeholder="Họ và tên của em..." maxlength="50" style="font-size:1.2rem;text-align:center">
+    <input type="text" id="spNameIn" placeholder="Tên của em..." maxlength="50" style="font-size:1.2rem;text-align:center">
     <input type="text" id="spClassIn" placeholder="Lớp của em (VD: 5/4)..." maxlength="10" style="font-size:1.2rem;text-align:center;margin-top:8px">
     <p id="spErr" style="display:none;background:#ffe1e1;border:3px solid #d63c3c;color:#8f1d1d;font-weight:800;border-radius:14px;padding:12px 14px;max-width:420px;margin:10px auto"></p>
     <br><button class="btn big green" onclick="SFX.click();spListSets()">Tiếp tục →</button>
     <br><button class="btn small" onclick="showHome()">← Về trang chủ</button>
-    <p class="note">✍️ Ghi <b>họ tên đầy đủ của em</b> (VD: Nguyễn Văn An — gõ có dấu hoặc không dấu đều được) và <b>lớp của em</b> (VD: 5/4) — em sẽ chỉ thấy đề của khối mình nhé!</p>
+    <p class="note">✍️ Nhập <b>tên của em</b> và <b>lớp của em</b> (VD: 5/4) — em sẽ chỉ thấy đề của khối mình nhé!</p>
   </div>`;
   const inp=document.getElementById("spNameIn");
   if(inp) inp.addEventListener("keydown",e=>{ if(e.key==="Enter") spListSets(); });
@@ -3689,11 +3675,10 @@ function spErr(msg){ const e=document.getElementById("spErr"); if(e){ e.textCont
 function spListSets(){
   const inp=document.getElementById("spNameIn");
   const rawName=inp?(inp.value||""):"";
-  // Tên HS phải họ tên đầy đủ, chỉ chữ cái tiếng Việt (Phong chốt 10/12/2026)
-  const vName=validStudentName(rawName);
-  if(!vName.ok){ spErr(vName.msg); return; }
-  // Tên hợp lệ, tự động viết hoa chữ cái đầu mỗi từ
-  spName=spTitleCase(vName.name).slice(0,50);
+  // Tên HS nhập sao cũng được (Phong bỏ quy tắc họ tên đầy đủ 15/12/2026) — chỉ nhắc khi để trống
+  if(!normStudentName(rawName)){ spErr("Nhập tên của em nhé!"); return; }
+  // Chuẩn hoá khoảng trắng, tự động viết hoa chữ cái đầu mỗi từ
+  spName=spTitleCase(rawName).slice(0,50);
   const cin=document.getElementById("spClassIn");
   const rawClass=cin?(cin.value||""):"";
   const grade=spParseGrade(rawClass);
