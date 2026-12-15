@@ -357,7 +357,7 @@ const CONFIG = {
   SUPABASE_URL: "https://qxoovkdkjbdkzolzpzio.supabase.co",
   SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF4b292a2RramJka3pvbHpwemlvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE5MDUwMTgsImV4cCI6MjEwNzQ4MTAxOH0.IulJ8n9v4L4STSN0h6A77jQY7xpvHH1AnXTVGTQ69Ac",
 };
-const BUILD_ID="sua-explain-20261215";
+const BUILD_ID="tu-dong-3phut-20261215";
 const SHEET_LOG_URL="https://script.google.com/macros/s/AKfycbzQEzXXgUk23oYVJxF28Bj6fYzrngn662NKhRWrjuxTvqooTtTZy7EZf6EPx5R54cZY/exec";
 /* Tự kiểm tra phiên bản: máy nào còn giữ bản cũ trong bộ nhớ đệm (máy dùng chung ở trường hay dính)
    sẽ tự tải lại đúng 1 lần để nhận bản mới nhất */
@@ -3198,6 +3198,21 @@ let sAutoNextTimer=null; // CHỈ CÓ 1 hẹn giờ chuyển câu: hẹn mới t
 function sAutoClearNext(){ if(sAutoNextTimer){ clearTimeout(sAutoNextTimer); sAutoNextTimer=null; } }
 function sAutoScheduleNext(ms){ sAutoClearNext(); sAutoNextTimer=setTimeout(()=>{ sAutoNextTimer=null; sAutoNext(); },ms); }
 function sAutoMode(){ return (room&&(room.mode||"live"))==="auto"; }
+const AUTO_ESSAY_TIME=180; // Tự động: câu tự luận (gõ đáp án dài) được 3 phút/câu (Phong chốt 15/12/2026)
+// Tự luận = câu điền từ có đáp án đúng dài: >60 ký tự, hoặc từ 2 ý trở lên nối bằng ';' và tổng dài từ 50 ký tự.
+// (Điền từ ngắn như RABBIT, Telex "mej; coo; s; f", khung 4 từ ~34 ký tự vẫn là điền từ ngắn — giữ 20 giây.)
+function isEssayQ(q){
+  if(!q||q.type!=="fillblank") return false;
+  const a=String((q.options&&q.options[0])||"");
+  if(a.length>60) return true;
+  const segs=a.split(";").filter(s=>s.trim()).length;
+  return segs>=2&&a.length>=50;
+}
+function sAutoTimeLimit(q){ return isEssayQ(q)?AUTO_ESSAY_TIME:QUESTION_TIME; }
+function fmtCountdown(r,limit){ // câu 3 phút hiện dạng 3:00, 2:59...; câu thường giữ số giây như cũ
+  if(limit<=60) return String(r);
+  const s=r%60; return Math.floor(r/60)+":"+(s<10?"0":"")+s;
+}
 function autoPoints(q,cc,ok,ms,streak){
   // Thang điểm 10 cho chế độ Tự động: mỗi câu = 10/N điểm, lưu x100 (tối đa 1000 = 10.0)
   const N=room.question_set.length||1, perQ=1000/N;
@@ -3249,24 +3264,25 @@ function sAutoQ(){
       <button class="btn small" onclick="sResetOrder()">↩️ Xếp lại từ đầu</button>
       <button class="btn big green" onclick="sAutoSubmitOrder(false)">✅ Xong</button>`;
   } else if(q.type==="fillblank"){
-    body=`<div class="note">✏️ Điền từ còn thiếu rồi bấm Trả lời</div>
+    body=`<div class="note">${isEssayQ(q)?"✏️ Câu tự luận — em có <b>3 phút</b> để gõ đáp án":"✏️ Điền từ còn thiếu rồi bấm Trả lời"}</div>
       <textarea id="blankIn" class="blankta" placeholder="Em điền đáp án..." autocomplete="off" rows="3" oninput="blankGrow(this)"></textarea>
       ${blankHintHtml()}
       <br><button class="btn big green" onclick="sAutoSubmitBlank(false)">✅ Trả lời</button>`;
   } else {
     body=`<div class="opts" id="sopts">${order.map((oi,d)=>`<div class="opt" onclick="sAutoAnswer(${d})">${letters[d]||"•"}. ${esc(q.options[oi])}</div>`).join("")}</div>`;
   }
+  const qLimit=sAutoTimeLimit(q); // tự luận 180 giây (3 phút), câu còn lại 20 giây như cũ
   app.innerHTML=`<div class="card">
     <div class="note">🚀 Câu ${sAutoIdx+1}/${qs.length} • 🏠 Phòng ${stageOfIdx(sAutoIdx,qs.length)+1}/${STAGE_COUNT}</div>
-    <div class="timer" id="tmr">${QUESTION_TIME}</div>
+    <div class="timer" id="tmr">${fmtCountdown(qLimit,qLimit)}</div>
     <div class="qtext">${esc(q.q)}</div>${qImg(q)}
     ${body}
   </div>`;
   if(isReoLike(q)) sRenderReorder();
   sAutoQStart=Date.now();
   if(timerInt) clearInterval(timerInt);
-  timerInt=setInterval(()=>{ const r=Math.max(0,QUESTION_TIME-Math.floor((Date.now()-sAutoQStart)/1000));
-    const e=document.getElementById("tmr"); if(e){ e.textContent=r; e.classList.toggle("warn",r<=5); }
+  timerInt=setInterval(()=>{ const r=Math.max(0,qLimit-Math.floor((Date.now()-sAutoQStart)/1000));
+    const e=document.getElementById("tmr"); if(e){ e.textContent=fmtCountdown(r,qLimit); e.classList.toggle("warn",r<=5); }
     if(r<=0){ clearInterval(timerInt); timerInt=null; sAutoTimeUp(); } },250);
 }
 async function sAutoAnswer(d){
