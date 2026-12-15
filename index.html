@@ -78,6 +78,11 @@
   .toolbar button{ background:rgba(255,255,255,.2); color:#fff; border:2px solid #fff; border-radius:999px;
         padding:6px 14px; font-weight:800; cursor:pointer; margin-left:6px; }
   /* Nut phong to / thu nho chu tren man choi (11/12): luon du 44px de bam bang tay */
+  /* Nhan PIN phong tren thanh tren cung (15/12): HS da vao phong van thay so PIN,
+     lo bi thoat ra thi nhin so do nhap lai vao phong */
+  .pinbadge{ background:#fff3d6; border:2px solid #f0c75e; color:#7a5200; text-shadow:none;
+        padding:6px 12px; border-radius:999px; font-weight:900; letter-spacing:.14em;
+        white-space:nowrap; font-size:1rem; }
   .toolbar .zoomgrp{ display:inline-flex; align-items:center; gap:2px; }
   .toolbar .zbtn{ min-width:44px; min-height:44px; padding:6px 10px; font-size:1rem; }
   .toolbar #zoomPct{ min-width:58px; }
@@ -345,6 +350,7 @@
 <div class="wrap">
   <div class="toolbar">
     <span>🎯 Trắc nghiệm trực tiếp <small>v2</small></span>
+    <span id="pinBadge" class="pinbadge" style="display:none" title="Mã PIN của phòng — lỡ bị thoát ra thì nhập lại số này để vào phòng"></span>
     <span class="zoomgrp"><button class="zbtn" id="zoomOut" onclick="qZoom(-1)" title="Thu nhỏ chữ" aria-label="Thu nhỏ chữ">A−</button><button class="zbtn" id="zoomPct" onclick="qZoom(0)" title="Đặt lại cỡ chữ 100%" aria-label="Đặt lại cỡ chữ">100%</button><button class="zbtn" id="zoomIn" onclick="qZoom(1)" title="Phóng to chữ" aria-label="Phóng to chữ">A+</button></span><span><button id="musicBtn" onclick="toggleMusic()">🔇 Nhạc</button><button onclick="goHome()">🏠</button></span>
   </div>
   <div id="app"></div>
@@ -357,7 +363,7 @@ const CONFIG = {
   SUPABASE_URL: "https://qxoovkdkjbdkzolzpzio.supabase.co",
   SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF4b292a2RramJka3pvbHpwemlvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE5MDUwMTgsImV4cCI6MjEwNzQ4MTAxOH0.IulJ8n9v4L4STSN0h6A77jQY7xpvHH1AnXTVGTQ69Ac",
 };
-const BUILD_ID="tu-dong-3phut-20261215";
+const BUILD_ID="hien-pin-20261215";
 const SHEET_LOG_URL="https://script.google.com/macros/s/AKfycbzQEzXXgUk23oYVJxF28Bj6fYzrngn662NKhRWrjuxTvqooTtTZy7EZf6EPx5R54cZY/exec";
 /* Tự kiểm tra phiên bản: máy nào còn giữ bản cũ trong bộ nhớ đệm (máy dùng chung ở trường hay dính)
    sẽ tự tải lại đúng 1 lần để nhận bản mới nhất */
@@ -955,6 +961,25 @@ function qZoomApply(){ document.documentElement.style.setProperty("--qscale",Str
 function qZoom(d){ if(d===0){ qScale=1; }else{ qScale=Math.min(1.5,Math.max(0.85,Math.round((qScale+d*0.1)*100)/100)); } qZoomApply(); }
 function qZoomInit(){ try{ const v=parseFloat(localStorage.getItem(ZOOM_KEY)); if(v>=0.85&&v<=1.5) qScale=v; }catch(e){} qZoomApply(); }
 qZoomInit();
+/* ===== Nhan PIN phong tren thanh tren cung (Phong bo sung 15/12/2026) =====
+   HS da vao phong (Truc tiep/Tu dong/Kiem tra/Boss) van thay so PIN o sanh cho
+   lan luc lam bai tung cau, lo bi thoat ra thi nhap lai so do vao phong.
+   Thay cung thay khi dang o trong phong. Tu luyen (khong co phong) khong hien. */
+function syncPinBadge(){
+  const el=document.getElementById("pinBadge"); if(!el) return;
+  let show=false;
+  if(room&&room.pin){
+    if(mode==="student") show=!!myPlayer&&!document.getElementById("jPin");
+    else if(mode==="teacher") show=!document.getElementById("tBody")&&!document.getElementById("rePin")&&!document.getElementById("rgName")&&!document.getElementById("rgCode");
+  }
+  const txt=show?("🔑 PIN: "+room.pin):"";
+  if(el.textContent!==txt) el.textContent=txt;
+  const disp=show?"":"none";
+  if(el.style.display!==disp) el.style.display=disp;
+}
+/* Moi lan man hinh trong #app doi thi cap nhat nhan PIN theo trang thai phong */
+try{ new MutationObserver(()=>syncPinBadge()).observe(app,{childList:true,subtree:true}); }catch(e){}
+syncPinBadge();
 function qNow(){ return (room&&room.question_set&&room.question_set[room.current])||null; }
 /* ĐẢO ĐÁP ÁN: thứ tự đáp án hiển thị được xáo trộn NGẪU NHIÊN theo từng ván chơi (mỗi ván có room.id
    khác nhau) và từng câu hỏi, nhưng GIỐNG NHAU trên máy thầy và máy học sinh — không cần đổi database. */
